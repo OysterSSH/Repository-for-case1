@@ -7,6 +7,7 @@
   "private": true,
   "dependencies": {
     "@sap/cds": "^9.4.4",
+    "axios": "^1.13.2",
     "express": "^4"
   },
   "engines": {
