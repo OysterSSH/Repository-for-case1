@@ -126,4 +126,14 @@ entity PurchaseRequests : managed, identified {
   aiSummary               : String(200)                       @title : 'AI Summary';
   isDraft                 : TechnicalBooleanFlag not null default false;
   identifierFieldControl  : TechnicalFieldControlFlag not null default 7; // 7 = #Mandatory;
+
+  // 新增：AI 分析相关字段
+    cpiRawData           : LargeString;      // 保存原始 CPI 数据
+    aiAnalysisResult     : LargeString;      // AI 分析完整结果
+    overallColor         : String(10);       // 总体颜色：red/yellow/green
+    overallExplanation   : LargeString;      // 总体说明
+    stage1Color          : String(10);       // 阶段1颜色
+    stage2Color          : String(10);       // 阶段2颜色
+    stage3Color          : String(10);       // 阶段3颜色
+    stage4Color          : String(10);       // 阶段4颜色
 }

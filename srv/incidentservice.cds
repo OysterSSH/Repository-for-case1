@@ -20,6 +20,11 @@ service PurchaseRequestService @(path: '/odata/v4/purchase-request') {
         priority.name as priorityName : String @title: 'Priority Name',
         priority.criticality as priorityCriticality : Integer @title: 'Priority Criticality'
     };
+    
+    action performAIAnalysis() returns {
+        success : Boolean;
+        message : String;
+    };
 
     @readonly
     entity PurchaseFlow            as projection on cloud.PurchaseFlow;

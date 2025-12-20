@@ -1,0 +1,19 @@
+### 1. 测试获取所有采购申请
+GET http://localhost:4004/odata/v4/purchase-request/PurchaseRequests
+Content-Type: application/json
+
+### 2. 查看某条记录的原始 CPI 数据
+GET http://localhost:4004/odata/v4/purchase-request/PurchaseRequests?$filter=identifier eq '1000000002'&$select=identifier,cpiRawData,overallColor,overallExplanation
+Content-Type: application/json
+
+### 3. 触发 AI 分析 (关键测试)
+POST http://localhost:4004/odata/v4/purchase-request/performAIAnalysis()
+Content-Type: application/json
+
+### 4. 查看分析结果
+GET http://localhost:4004/odata/v4/purchase-request/PurchaseRequests?$select=identifier,overallColor,overallExplanation,stage1Color,stage2Color,stage3Color,stage4Color
+Content-Type: application/json
+
+### 5. 查看特定记录的完整分析结果
+GET http://localhost:4004/odata/v4/purchase-request/PurchaseRequests?$filter=identifier eq '1000000002'&$select=identifier,overallColor,overallExplanation,stage1Color,stage2Color,stage3Color,stage4Color,aiAnalysisResult
+Content-Type: application/json
