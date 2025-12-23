@@ -129,6 +129,7 @@ entity PurchaseRequests : managed, identified {
 
   // 新增：AI 分析相关字段
     cpiRawData           : LargeString;      // 保存原始 CPI 数据
+    cpiUrl               : String(500);      // CPI详情页面URL
     aiAnalysisResult     : LargeString;      // AI 分析完整结果
     overallColor         : String(10);       // 总体颜色：red/yellow/green
     overallExplanation   : LargeString;      // 总体说明

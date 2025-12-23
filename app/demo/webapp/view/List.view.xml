@@ -280,7 +280,8 @@
                 rows="{
                     path: '/PurchaseRequests',
                     parameters: {
-                        $expand: 'priority,requestStatus,supplier,orderUnit,currency'
+                        $expand: 'priority,requestStatus,supplier,orderUnit,currency',
+                        $select: 'ID,IsActiveEntity,identifier,material,shortText,purchaseQuantity,purchaseOrder,project,totalValue,deliveryAddress,cpiUrl,requestDate,modifyDate,approvalDate,orderDate,deliveryDate,priority_code,requestStatus_code,supplier_ID,orderUnit_code,currency_code,aiSummary'
                     }
                 }"
                 selectionMode="MultiToggle"

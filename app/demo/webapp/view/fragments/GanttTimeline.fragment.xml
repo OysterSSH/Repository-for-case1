@@ -136,7 +136,7 @@
 							<gantt:shapes1>
 								<!-- Background for 15-30 day tasks (gray for 0-15 days) -->
 								<gantt:BaseRectangle
-									visible="{= ${type} === 'task' }"
+									visible="{path: 'type', formatter: 'handler.isTask'}"
 									shapeId="{id}_bg_15"
 									time="{path: 'startTime', formatter: 'handler.fnTimeConverter'}"
 									endTime="{
@@ -159,7 +159,7 @@
 							<gantt:shapes2>
 								<!-- Task: Rectangle without rounded corners -->
 								<gantt:BaseRectangle
-									visible="{= ${type} === 'task' }"
+									visible="{path: 'type', formatter: 'handler.isTask'}"
 									shapeId="{id}"
 									time="{path: 'startTime', formatter: 'handler.fnTimeConverter'}"
 									endTime="{path: 'endTime', formatter: 'handler.fnTimeConverter'}"
@@ -180,7 +180,7 @@
 							<gantt:shapes3>
 								<!-- 15-day reference marker for tasks > 15 days -->
 								<gantt:BaseRectangle
-									visible="{= ${type} === 'task' }"
+									visible="{path: 'type', formatter: 'handler.isTask'}"
 									shapeId="{id}_marker_15"
 									time="{
 										parts: ['startTime', 'endTime'],
@@ -201,7 +201,7 @@
 								
 								<!-- 30-day reference marker for tasks > 30 days -->
 								<gantt:BaseRectangle
-									visible="{= ${type} === 'task' }"
+									visible="{path: 'type', formatter: 'handler.isTask'}"
 									shapeId="{id}_marker_30"
 									time="{
 										parts: ['startTime', 'endTime'],

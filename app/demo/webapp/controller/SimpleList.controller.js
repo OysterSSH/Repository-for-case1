@@ -251,6 +251,21 @@ sap.ui.define([
             var bCurrentValue = oTable.getAlternateRowColors();
             oTable.setAlternateRowColors(!bCurrentValue);
             MessageToast.show(bCurrentValue ? "Alternate row colors disabled" : "Alternate row colors enabled");
+        },
+
+        /**
+         * Open CPI detail page in new window
+         */
+        onOpenCpiUrl: function(oEvent) {
+            var oSource = oEvent.getSource();
+            var oContext = oSource.getBindingContext();
+            var sCpiUrl = oContext.getProperty("cpiUrl");
+            
+            if (sCpiUrl) {
+                window.open(sCpiUrl, '_blank');
+            } else {
+                MessageToast.show("CPI URL not available");
+            }
         }
     });
 });

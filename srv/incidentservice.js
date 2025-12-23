@@ -20,11 +20,12 @@ module.exports = cds.service.impl(async function (srv) {
         Priority,
         RequestStatus,
         OrderUnit,
-        Currency
+        Currency,
+        PurchaseProcessTimeline
     } = srv.entities;
 
     // ===== 新增：服务启动时自动同步 S/4 数据 =====
-    srv.on('init', async () => {
+    srv.on('served', async () => {
         console.log('========================================');
         console.log('正在从 S/4 系统同步数据...');
         console.log('========================================');
@@ -72,7 +73,23 @@ module.exports = cds.service.impl(async function (srv) {
 
             // 3. 清空现有数据
             await DELETE.from(PurchaseRequests);
+            await DELETE.from(PurchaseProcessTimeline);
             console.log('✓ 已清空原有数据');
+
+            // 3.1 确保 Supplier 主数据存在（部分 CPI 数据只带供应商编号 lifnr，没有名称）
+            const supplierIds = [...new Set(items.map(item => item.lifnr).filter(Boolean))];
+            if (supplierIds.length) {
+                console.log(`→ 校验/补齐 ${supplierIds.length} 个供应商主数据`);
+                const upserts = supplierIds.map(lifnr => ({
+                    ID: lifnr,
+                    name: lifnr,              // 无名称时用编号占位，至少能在 UI 展示
+                    contactPerson: 'N/A',
+                    email: 'N/A',
+                    phone: 'N/A'
+                }));
+                await UPSERT.into(Supplier).entries(upserts);
+                console.log('✓ 供应商主数据已补齐');
+            }
 
             // 4. 映射并插入新数据
             const newRecords = items.map(item => {
@@ -99,7 +116,7 @@ module.exports = cds.service.impl(async function (srv) {
                     return '3_low';                          // 30天以上 - 低优先级
                 };
 
-                return {
+                const record = {
                     identifier: item.banfn,                          // 采购申请号
                     requestDate: parseDate(item.badat),              // 采购申请日期
                     material: item.matnr,                            // 物料号
@@ -110,6 +127,11 @@ module.exports = cds.service.impl(async function (srv) {
                     totalValue: totalValue,                          // 总价值
                     deliveryDate: parseDate(item.eindt),             // 交货日期
                     deliveryAddress: item.werks || 'S/4HANA',        // 工厂作为交货地址
+                    
+                    // 新增：三个缺失的日期字段映射
+                    modifyDate: parseDate(item.aedat),               // 修改日期 (aedat)
+                    approvalDate: parseDate(item.frgdt),             // 审批日期 (frgdt)
+                    orderDate: parseDate(item.budat),                // 下单日期 (budat)
                     
                     // 关联字段
                     orderUnit_code: item.meins || 'KG',              // 订单单位
@@ -134,13 +156,78 @@ module.exports = cds.service.impl(async function (srv) {
                         frgdt: item.frgdt,
                         werks: item.werks,
                         budat: item.budat
-                    })
+                    }),
+                    
+                    // 新增：为每个PR号生成唯一的CPI详情页面URL
+                    cpiUrl: `http://localhost:4004/odata/v4/purchase-request/PurchaseRequests?$filter=identifier eq '${item.banfn}'&$select=identifier,cpiRawData,overallColor,overallExplanation`,
+                    
+                    // 关键：设置为Active Entity，不是Draft
+                    IsActiveEntity: true,
+                    HasActiveEntity: false,
+                    HasDraftEntity: false
                 };
+                
+                return record;
             });
 
-            // 5. 批量插入数据
-            await INSERT.into(PurchaseRequests).entries(newRecords);
-            console.log(`✓ 成功插入 ${newRecords.length} 条记录`);
+            // 5. 批量插入数据（绕过Draft机制直接插入Active记录）
+            const insertResult = await INSERT.into(PurchaseRequests).entries(newRecords);
+            console.log(`✓ 成功插入 ${newRecords.length} 条Active记录`);
+
+            // 6. 为每条采购单生成甘特时间线（基于已有日期推算，避免前端空白）
+            const insertedRequests = await SELECT.from(PurchaseRequests).columns('*');
+            const timelines = [];
+
+            const addDays = (dateStr, days) => {
+                const d = new Date(dateStr);
+                if (isNaN(d)) return null;
+                d.setDate(d.getDate() + days);
+                return d.toISOString();
+            };
+
+            insertedRequests.forEach(pr => {
+                // 保证时间线主键唯一：同一采购申请可能有多个项目/行项目
+                const idBase = `${pr.identifier || pr.ID}_${pr.project || pr.purchaseOrder || ''}`;
+                const reqDate = pr.requestDate || pr.createdAt || new Date().toISOString();
+                const approvalDate = pr.approvalDate || addDays(reqDate, 2);
+                const orderCreateDate = pr.orderDate || addDays(approvalDate, 5);
+                const orderApproveDate = addDays(orderCreateDate, 5);
+                const deliveryDate = pr.deliveryDate || addDays(orderApproveDate, 30);
+
+                const steps = [
+                    { idx: 1, text: '采购申请提交', start: reqDate, end: reqDate },
+                    { idx: 2, text: '采购申请审批', start: reqDate, end: approvalDate },
+                    { idx: 3, text: '采购订单创建', start: approvalDate, end: orderCreateDate },
+                    { idx: 4, text: '采购订单审批', start: orderCreateDate, end: orderApproveDate },
+                    { idx: 5, text: '采购订单收货', start: orderApproveDate, end: deliveryDate }
+                ];
+
+                steps.forEach(step => {
+                    // 确保时间存在且顺序合理
+                    if (!step.start) return;
+                    let endTime = step.end || step.start;
+                    const startTime = new Date(step.start);
+                    const endTimeDate = new Date(endTime);
+                    if (endTimeDate < startTime) {
+                        endTime = new Date(startTime.getTime() + 24 * 60 * 60 * 1000).toISOString();
+                    }
+                    timelines.push({
+                        id: `${idBase}_${step.idx}`,
+                        text: step.text,
+                        type: 'task',
+                        startTime: new Date(step.start).toISOString(),
+                        endTime: new Date(endTime).toISOString(),
+                        purchaseRequest_ID: pr.ID
+                    });
+                });
+            });
+
+            if (timelines.length) {
+                await INSERT.into(PurchaseProcessTimeline).entries(timelines);
+                console.log(`✓ 甘特时间线生成 ${timelines.length} 条`);
+            } else {
+                console.warn('! 未生成甘特时间线，检查日期数据');
+            }
 
             return true;
         } catch (error) {
