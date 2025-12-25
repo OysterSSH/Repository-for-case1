@@ -158,9 +158,6 @@ module.exports = cds.service.impl(async function (srv) {
                         budat: item.budat
                     }),
                     
-                    // 新增：为每个PR号生成唯一的CPI详情页面URL
-                    cpiUrl: `http://localhost:4004/odata/v4/purchase-request/PurchaseRequests?$filter=identifier eq '${item.banfn}'&$select=identifier,cpiRawData,overallColor,overallExplanation`,
-                    
                     // 关键：设置为Active Entity，不是Draft
                     IsActiveEntity: true,
                     HasActiveEntity: false,
@@ -441,20 +438,28 @@ module.exports = cds.service.impl(async function (srv) {
                     // 2.2 调用 AI Core 进行分析
                     console.log(`  → 调用 AI Core 进行分析...`);
                     const aiResult = await analyzeWithAICore(documentInfo, baselineTime);
-                    console.log(`  ✓ AI 分析完成`);
+                    console.log(`  ✓ AI 分析完成，返回结果:`, JSON.stringify(aiResult));
 
-                    // 2.3 更新数据库记录
+                    // 2.3 更新数据库记录 - 直接使用AI返回的颜色值，不做映射
                     await UPDATE(PurchaseRequests)
                         .set({
                             aiAnalysisResult: JSON.stringify(aiResult),
-                            overallColor: aiResult.overall.color,
+                            overallColor: aiResult.overall.color,  // 直接使用：red/yellow/green
                             overallExplanation: aiResult.overall.Explanation,
-                            stage1Color: aiResult['each stage situation'].stage1,
-                            stage2Color: aiResult['each stage situation'].stage2,
-                            stage3Color: aiResult['each stage situation'].stage3,
-                            stage4Color: aiResult['each stage situation'].stage4
+                            stage1Color: aiResult['each stage situation'].stage1,  // 直接使用：red/green
+                            stage2Color: aiResult['each stage situation'].stage2,  // 直接使用：red/green
+                            stage3Color: aiResult['each stage situation'].stage3,  // 直接使用：red/green
+                            stage4Color: aiResult['each stage situation'].stage4   // 直接使用：red/green
                         })
                         .where({ ID: record.ID });
+                    
+                    console.log(`  ✓ 数据库更新完成，颜色值已保存:`, {
+                        overall: aiResult.overall.color,
+                        stage1: aiResult['each stage situation'].stage1,
+                        stage2: aiResult['each stage situation'].stage2,
+                        stage3: aiResult['each stage situation'].stage3,
+                        stage4: aiResult['each stage situation'].stage4
+                    });
 
                     results.push({
                         identifier: record.identifier,

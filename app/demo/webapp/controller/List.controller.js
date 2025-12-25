@@ -155,7 +155,7 @@ sap.ui.define([
             }
         },
         onAiPress: function () {
-            // Show a BusyDialog with text while 'Joule' analyzes, wait 3-6s, then update UI
+            // Call backend performAIAnalysis action
             try {
                 var that = this;
 
@@ -163,67 +163,86 @@ sap.ui.define([
                 if (!this._oBusyDialog) {
                     this._oBusyDialog = new BusyDialog({
                         title: "Joule",
-                        text: "Joule正在分析订单情况及状态"
+                        text: "Joule正在分析订单情况及状态..."
                     });
                 }
 
                 this._oBusyDialog.open();
 
-                var iDelay = 3000 + Math.floor(Math.random() * 3000); // 3-6s
-
-                setTimeout(function () {
-                    try {
-                        var oTable = that.byId("purchaseRequestsTable");
+                // Call backend action
+                var oModel = this.getView().getModel();
+                var sServiceUrl = oModel.sServiceUrl;
+                
+                // Perform AI Analysis
+                $.ajax({
+                    url: sServiceUrl + "/performAIAnalysis()",
+                    type: "POST",
+                    contentType: "application/json",
+                    success: function(oData) {
+                        console.log("AI Analysis completed successfully:", oData);
                         
-                        // Mark AI analysis as completed
-                        that._aiAnalysisCompleted = true;
+                        // Refresh the model to get updated data with AI analysis results
+                        oModel.refresh();
                         
-                        // Update statistics (cards and charts will show real data now)
-                        try { 
-                            that._updateStatisticsFromTable(); 
-                            console.log("Statistics updated after AI analysis");
-                        } catch (e) { 
-                            console.error("_updateStatisticsFromTable error:", e); 
-                        }
-                        
-                        // Enable priority colors NOW (not before)
-                        try { 
-                            if (oTable && oTable.addStyleClass) {
-                                oTable.addStyleClass("colors-enabled");
-                                console.log("Priority colors enabled after AI analysis");
-                            }
-                            // Also enable row highlights via UI model
-                            var oViewModel = that.getView().getModel("ui");
-                            if (oViewModel) {
-                                oViewModel.setProperty("/highlightsEnabled", true);
-                                oViewModel.setProperty("/aiAnalysisCompleted", true);
-                                console.log("Row highlights and AI analysis completed flag enabled");
-                            }
-                        } catch(e) {
-                            console.error("Error enabling colors:", e);
-                        }
-                        
-                        // Sort table (AI status will be shown automatically via View binding)
                         setTimeout(function() {
                             try {
-                                that._sortTableByPriority();
-                                console.log("Table sorted by priority, AI status visible via expression binding");
-                            } catch (e) {
-                                console.error("Error sorting table:", e);
-                            }
-                        }, 500);
+                                var oTable = that.byId("purchaseRequestsTable");
+                                
+                                // Mark AI analysis as completed
+                                that._aiAnalysisCompleted = true;
+                                
+                                // Update statistics
+                                try { 
+                                    that._updateStatisticsFromTable(); 
+                                    console.log("Statistics updated after AI analysis");
+                                } catch (e) { 
+                                    console.error("_updateStatisticsFromTable error:", e); 
+                                }
+                                
+                                // Enable priority colors
+                                try { 
+                                    if (oTable && oTable.addStyleClass) {
+                                        oTable.addStyleClass("colors-enabled");
+                                        console.log("Priority colors enabled after AI analysis");
+                                    }
+                                    var oViewModel = that.getView().getModel("ui");
+                                    if (oViewModel) {
+                                        oViewModel.setProperty("/highlightsEnabled", true);
+                                        oViewModel.setProperty("/aiAnalysisCompleted", true);
+                                        console.log("Row highlights enabled");
+                                    }
+                                } catch(e) {
+                                    console.error("Error enabling colors:", e);
+                                }
+                                
+                                // Sort table
+                                setTimeout(function() {
+                                    try {
+                                        that._sortTableByPriority();
+                                        console.log("Table sorted by priority");
+                                    } catch (e) {
+                                        console.error("Error sorting table:", e);
+                                    }
+                                }, 500);
 
-                        MessageToast.show("Joule 分析完成，已更新订单状态并按优先级排序");
-                    } catch (e) {
-                        console.error("Error during AI data load (inner):", e);
-                        MessageToast.show("加载数据时出错，请查看控制台");
-                    } finally {
+                                MessageToast.show("Joule 分析完成，已更新订单状态并按优先级排序");
+                            } catch (e) {
+                                console.error("Error during UI update:", e);
+                                MessageToast.show("更新界面时出错，请查看控制台");
+                            } finally {
+                                try { that._oBusyDialog.close(); } catch(e){}
+                            }
+                        }, 1000);
+                    },
+                    error: function(oError) {
+                        console.error("AI Analysis failed:", oError);
+                        MessageToast.show("AI分析失败: " + (oError.responseJSON && oError.responseJSON.error && oError.responseJSON.error.message || "未知错误"));
                         try { that._oBusyDialog.close(); } catch(e){}
                     }
-                }, iDelay);
+                });
             } catch (e) {
-                console.error("Error during AI/data load:", e);
-                MessageToast.show("加载数据时出错，请查看控制台");
+                console.error("Error during AI analysis:", e);
+                MessageToast.show("AI分析时出错，请查看控制台");
                 try { if (this._oBusyDialog) this._oBusyDialog.close(); } catch(e){}
             }
         },

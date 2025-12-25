@@ -227,6 +227,51 @@ sap.ui.define([], function () {
                 default:
                     return sBase;
             }
+        },
+
+        /**
+         * Format AI Core color value to CSS hex color
+         * Directly maps AI returned colors (red/green/yellow) to hex colors
+         * @param {string} sColor - AI color value (red/green/yellow/gray)
+         * @returns {string} CSS hex color code
+         */
+        formatAIColor: function (sColor) {
+            if (!sColor) return "#6c757d"; // Default gray
+            
+            // 直接使用AI返回的颜色值，不做映射
+            switch (sColor.toLowerCase()) {
+                case "red":
+                    return "#dc3545";    // 红色 - 严重问题
+                case "yellow":
+                    return "#ffc107";    // 黄色 - 警告
+                case "green":
+                    return "#28a745";    // 绿色 - 正常
+                case "gray":
+                case "grey":
+                    return "#6c757d";    // 灰色 - 未分析或失败
+                default:
+                    return "#6c757d";    // 默认灰色
+            }
+        },
+
+        /**
+         * Format AI Core color to semantic state
+         * @param {string} sColor - AI color value (red/green/yellow/gray)
+         * @returns {string} UI5 semantic state
+         */
+        formatAIState: function (sColor) {
+            if (!sColor) return "None";
+            
+            switch (sColor.toLowerCase()) {
+                case "red":
+                    return "Error";      // 错误状态
+                case "yellow":
+                    return "Warning";    // 警告状态
+                case "green":
+                    return "Success";    // 成功状态
+                default:
+                    return "None";       // 无状态
+            }
         }
     };
 });
