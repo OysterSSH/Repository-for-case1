@@ -3,7 +3,7 @@
   "sap.app": {
     "id": "demo.purchaserequest",
     "type": "application",
-    "i18n": "i18n/i18n_zh_CN.properties",
+    "i18n": "i18n/i18n.properties",
     "applicationVersion": {
       "version": "1.0.0"
     },

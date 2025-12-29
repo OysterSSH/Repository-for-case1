@@ -58,10 +58,10 @@
                         </ComboBox>
                     </VBox> -->
                     <VBox class="filterBox">
-                        <Label text="状态" class="filterLabel"/>
+                        <Label text="Status" class="filterLabel"/>
                         <ComboBox
                             id="statusFilter"
-                            placeholder="选择状态"
+                            placeholder="Choose Status"
                             change=".onFilterChange"
                             width="100%">
                             <items>
@@ -74,10 +74,10 @@
                         </ComboBox>
                     </VBox>
                     <VBox class="filterBox">
-                        <Label text="请求日期范围" class="filterLabel"/>
+                        <Label text="request date range" class="filterLabel"/>
                         <DateRangeSelection
                             id="dateFilter"
-                            placeholder="选择日期范围"
+                            placeholder="Select Date Range"
                             change=".onFilterChange"
                             width="100%"
                             displayFormat="yyyy-MM-dd"/>
@@ -91,13 +91,13 @@
                         <Label text=" " class="filterLabel"/>
                         <HBox width="100%" justifyContent="SpaceBetween" alignItems="Center" class="buttonContainer">
                             <Button
-                                text="重置"
+                                text="Reset"
                                 icon="sap-icon://clear-filter"
                                 press=".onClearFilters"
                                 type="Emphasized"
                                 class="clearFilterBtn"/>
                             <Button
-                                text="AI 分析"
+                                text="{i18n>aiAnalysis}"
                                 id="aiAssistantBtn"
                                 icon="sap-icon://light-mode"
                                 tooltip="AI Assistant"
@@ -137,28 +137,28 @@
                 
                 <table:extension>
                     <OverflowToolbar>
-                        <Title text="采购单据" level="H4"/>
+                        <Title text="{i18n>tableTitle}" level="H4"/>
                         <ToolbarSpacer/>
                         <Button 
-                            text="创建" 
+                            text="{i18n>create}" 
                             icon="sap-icon://create"
                             press=".onCreatePress"
                             type="Emphasized"/>
                         <Button 
-                            text="编辑" 
+                            text="{i18n>edit}" 
                             icon="sap-icon://edit"
                             press=".onEditPress"
                             type="Transparent"
                             enabled="{= ${viewModel>/selectedItemsCount} === 1 }"/>
                         <Button 
-                            text="删除" 
+                            text="{i18n>delete}" 
                             icon="sap-icon://delete"
                             press=".onDeletePress"
                             type="Transparent"
                             enabled="{= ${viewModel>/selectedItemsCount} > 0 }"/>
                         <ToolbarSeparator/>
                         <Button 
-                            text="导出到Excel" 
+                            text="{i18n>exportToExcel}" 
                             icon="sap-icon://excel-attachment"
                             press=".onExportToExcel"
                             type="Transparent"/>

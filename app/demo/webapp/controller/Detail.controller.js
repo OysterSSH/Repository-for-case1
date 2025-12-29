@@ -79,7 +79,7 @@ sap.ui.define([
             // 获取当前绑定的采购请求数据
             var oContext = this.getView().getBindingContext();
             if (!oContext) {
-                MessageToast.show("无法获取当前数据");
+                MessageToast.show("Unable to retrieve current data");
                 return;
             }
 
@@ -106,23 +106,23 @@ sap.ui.define([
         },
 
         /**
-         * 根据采购请求数据生成AI建议文本
+         * Generate AI suggestion text based on purchase request data
          * @private
          */
         _generateAISuggestionText: function(oData) {
-            // 获取数据字段
-            var sRequestId = oData.identifier || "未知";
+            // Get data fields
+            var sRequestId = oData.identifier || "Unknown";
             var sPurchaseOrder = oData.purchaseOrder || "";
-            var sMaterial = oData.material || "未指定物料";
+            var sMaterial = oData.material || "Unspecified Material";
             var sShortText = oData.shortText || "";
             var sQuantity = oData.purchaseQuantity || 0;
             var sUnit = oData.orderUnit ? oData.orderUnit.code : "";
-            var sTotalValue = oData.totalValue ? oData.totalValue.toLocaleString('zh-CN') : "";
+            var sTotalValue = oData.totalValue ? oData.totalValue.toLocaleString('en-US') : "";
             var sCurrency = oData.currency ? oData.currency.code : "";
-            var sPriority = (oData.priority && oData.priority.name) ? oData.priority.name : "一般";
-            var sRequestStatus = (oData.requestStatus && oData.requestStatus.name) ? oData.requestStatus.name : "未知";
+            var sPriority = (oData.priority && oData.priority.name) ? oData.priority.name : "Normal";
+            var sRequestStatus = (oData.requestStatus && oData.requestStatus.name) ? oData.requestStatus.name : "Unknown";
             
-            // 格式化日期
+            // Format date
             var formatDate = function(date) {
                 if (!date) return "";
                 var d = new Date(date);
@@ -135,7 +135,7 @@ sap.ui.define([
             var sOrderDate = formatDate(oData.orderDate);
             var sDeliveryDate = formatDate(oData.deliveryDate);
             
-            // 计算延期天数
+            // Calculate delay days
             var calculateDelayDays = function() {
                 if (!oData.requestDate) return 0;
                 var today = new Date();
@@ -145,9 +145,9 @@ sap.ui.define([
             
             var iDelayDays = calculateDelayDays();
             
-            // 查找当前停滞的环节
-            var sCurrentStuckStep = "采购订单审批";
-            var sContactPerson = "相关负责人";
+            // Find current stuck step
+            var sCurrentStuckStep = "Purchase Order Approval";
+            var sContactPerson = "Responsible Person";
             
             if (oData.purchaseFlow && oData.purchaseFlow.length > 0) {
                 for (var i = 0; i < oData.purchaseFlow.length; i++) {
@@ -159,38 +159,38 @@ sap.ui.define([
                 }
             }
             
-            // 获取联系人信息
+            // Get contact person info
             if (oData.contactPerson && oData.contactPerson.fullName) {
                 sContactPerson = oData.contactPerson.fullName;
             }
             
-            // 生成建议文本
-            var sText = "经系统监测，一项" + sPriority + "优先级的采购业务";
-            sText += "（采购申请号" + sRequestId;
+            // Generate suggestion text
+            var sText = "System monitoring detected a " + sPriority + " priority procurement";
+            sText += " (Purchase Request No. " + sRequestId;
             
             if (sPurchaseOrder) {
-                sText += "，已于" + (sOrderDate || "近期") + "转为采购订单" + sPurchaseOrder;
+                sText += ", converted to Purchase Order " + sPurchaseOrder + " on " + (sOrderDate || "recently");
             }
             
-            sText += "，涉及物料" + sMaterial;
+            sText += ", involving material " + sMaterial;
             if (sShortText) {
-                sText += sShortText;
+                sText += " " + sShortText;
             }
             if (sQuantity > 0) {
-                sText += sQuantity + sUnit;
+                sText += " " + sQuantity + sUnit;
             }
             
             if (sTotalValue) {
-                sText += "，金额" + sTotalValue + sCurrency;
+                sText += ", amount " + sTotalValue + " " + sCurrency;
             }
             
-            sText += "）总执行时长已累计" + iDelayDays + "天，";
-            sText += "目前因" + sCurrentStuckStep + "环节停滞，";
-            sText += "导致优先级业务未能获得相应流程保障。";
-            sText += "此延误已造成业务超期与物料交付严重滞后，直接影响到零售端核心物料供应。";
-            sText += "建议立即向审批负责人" + sContactPerson + "发送催办邮件，";
-            sText += "要求其于3个工作日内完成审批，";
-            sText += "并同步协调供应商提前备货，以最大限度减少因审批延误造成的备货时间损失。";
+            sText += ") with a total execution time of " + iDelayDays + " days. ";
+            sText += "Currently stalled at the " + sCurrentStuckStep + " stage, ";
+            sText += "preventing priority business from receiving appropriate process support. ";
+            sText += "This delay has caused business overruns and severe material delivery delays, directly impacting core material supply to retail operations. ";
+            sText += "It is recommended to immediately send a reminder email to the approval responsible person " + sContactPerson + ", ";
+            sText += "requesting completion of approval within 3 business days, ";
+            sText += "and coordinating with suppliers to prepare stock in advance to minimize inventory time losses caused by approval delays.";
             
             return sText;
         },
@@ -221,7 +221,7 @@ sap.ui.define([
                     oButton.setEnabled(true);
                     oButton.setText("Generate");
                     oButton.setIcon("./images/qa-icon.svg");
-                    MessageToast.show("AI建议和邮件信息生成完成");
+                    MessageToast.show("AI suggestions and email information generated successfully");
                     return;
                 }
                 var field = aFields[i];
@@ -242,46 +242,46 @@ sap.ui.define([
         },
 
         /**
-         * 根据采购请求数据生成邮件内容
+         * Generate email content based on purchase request data
          * @private
          */
         _generateEmailData: function(oData) {
-            var sRequestId = oData.identifier || "未知";
-            var sPurchaseOrder = oData.purchaseOrder || "未指定";
-            var sMaterial = oData.material || "未指定物料";
+            var sRequestId = oData.identifier || "Unknown";
+            var sPurchaseOrder = oData.purchaseOrder || "Unspecified";
+            var sMaterial = oData.material || "Unspecified Material";
             var sShortText = oData.shortText || "";
             var sQuantity = oData.purchaseQuantity || 0;
             var sUnit = oData.orderUnit ? oData.orderUnit.code : "";
-            var sPriority = (oData.priority && oData.priority.name) ? oData.priority.name : "一般";
+            var sPriority = (oData.priority && oData.priority.name) ? oData.priority.name : "Normal";
             
-            // 获取联系人邮箱
-            var sRecipientEmail = "procurement@sap.com"; // 默认值
+            // Get contact email
+            var sRecipientEmail = "procurement@sap.com"; // Default value
             if (oData.contactPerson && oData.contactPerson.emailAddress) {
                 sRecipientEmail = oData.contactPerson.emailAddress;
             }
             
-            // 获取当前日期
+            // Get current date
             var today = new Date();
             var sToday = today.getFullYear() + "." + 
                         String(today.getMonth() + 1).padStart(2, '0') + "." + 
                         String(today.getDate()).padStart(2, '0');
             
-            // 生成邮件主题
-            var sSubject = "采购订单预警信息更新 " + sToday;
+            // Generate email subject
+            var sSubject = "Purchase Order Alert Update " + sToday;
             
-            // 生成邮件内容
-            var sContent = "您好！现有" + sPriority + "优先级采购业务需您优先处理，关键信息如下：\n\n";
-            sContent += "\t1. 采购订单号：" + sPurchaseOrder + "（原申请号 " + sRequestId + "）；\n";
-            sContent += "\t2. 涉及物料：" + sMaterial;
+            // Generate email content
+            var sContent = "Hello! A " + sPriority + " priority procurement requires your attention. Key information:\n\n";
+            sContent += "\t1. Purchase Order No.: " + sPurchaseOrder + " (Original Request No. " + sRequestId + ");\n";
+            sContent += "\t2. Material: " + sMaterial;
             if (sShortText) {
                 sContent += " " + sShortText;
             }
             if (sQuantity > 0) {
-                sContent += "（" + sQuantity + sUnit + "）";
+                sContent += " (" + sQuantity + sUnit + ")";
             }
-            sContent += "。\n\n";
-            sContent += "恳请您于3个工作日内完成该订单审批，保障流程推进。\n";
-            sContent += "感谢配合！";
+            sContent += ".\n\n";
+            sContent += "Please complete the order approval within 3 business days to ensure process continuity.\n";
+            sContent += "Thank you for your cooperation!";
             
             return {
                 recipients: sRecipientEmail,
@@ -307,7 +307,7 @@ sap.ui.define([
 
             // Disable button and show loading state
             oButton.setEnabled(false);
-            oButton.setText("生成中...");
+            oButton.setText("Generating...");
 
             // Clear previous text
             oUIModel.setProperty("/ai/generationText", "");
@@ -539,7 +539,7 @@ sap.ui.define([
                 localStorage.setItem("aiDisclaimerAccepted", "true");
             }
             
-            MessageToast.show("AI建议已接受");
+            MessageToast.show("AI suggestions accepted");
             // Hide the information section or keep it visible as needed
         },
 
@@ -550,7 +550,7 @@ sap.ui.define([
             var oUIModel = this.getView().getModel("ui");
             // Clear the generated text
             oUIModel.setProperty("/ai/generationText", "");
-            MessageToast.show("已取消");
+            MessageToast.show("Cancelled");
         },
 
         /**
@@ -597,7 +597,7 @@ sap.ui.define([
             var oBindingContext = oSource.getBindingContext();
             
             if (!oBindingContext) {
-                MessageToast.show("无法获取联系人信息");
+                MessageToast.show("Unable to retrieve contact information");
                 return;
             }
 

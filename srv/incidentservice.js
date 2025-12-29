@@ -68,6 +68,22 @@ module.exports = cds.service.impl(async function (srv) {
             console.log(`  ZPORDT (订单审批日期): ${items[0].zpordt}`);
             console.log(`  EINDT (计划交付日期): ${items[0].eindt}`);
             console.log('===========================\n');
+            
+            // 显示所有记录的物料组和工厂用于AVPHT API调试
+            console.log('\n=== 所有记录的物料组(matkl)和工厂(werks) ===');
+            const matklWerksSet = new Set();
+            items.forEach((item, index) => {
+                const key = `matkl=${item.matkl}, werks=${item.werks}`;
+                matklWerksSet.add(key);
+                if (index < 5) { // 显示前5条详细信息
+                    console.log(`  记录${index + 1}: banfn=${item.banfn}, matkl=${item.matkl}, werks=${item.werks}`);
+                }
+            });
+            console.log(`\n→ 去重后的物料组和工厂组合 (共 ${matklWerksSet.size} 种):`);
+            matklWerksSet.forEach(combination => {
+                console.log(`  ${combination}`);
+            });
+            console.log('==========================================\n');
 
             // 3. 清空现有数据
             await DELETE.from(PurchaseRequests);
@@ -162,12 +178,15 @@ module.exports = cds.service.impl(async function (srv) {
                 const orderApproveDate = addDays(orderCreateDate, 5);
                 const deliveryDate = pr.deliveryDate || addDays(orderApproveDate, 30);
 
+                // 默认基准天数（后续AI分析时会从AVPHT获取实际值）
+                const defaultBaseline = [7, 2, 10, 25];  // 对应4个阶段的默认基准天数
+
                 const steps = [
-                    { idx: 1, text: '采购申请提交', start: reqDate, end: reqDate },
-                    { idx: 2, text: '采购申请审批', start: reqDate, end: approvalDate },
-                    { idx: 3, text: '采购订单创建', start: approvalDate, end: orderCreateDate },
-                    { idx: 4, text: '采购订单审批', start: orderCreateDate, end: orderApproveDate },
-                    { idx: 5, text: '采购订单收货', start: orderApproveDate, end: deliveryDate }
+                    { idx: 1, text: 'PR Submission', start: reqDate, end: reqDate, baseline: defaultBaseline[0] },
+                    { idx: 2, text: 'PR Approval', start: reqDate, end: approvalDate, baseline: defaultBaseline[1] },
+                    { idx: 3, text: 'PO Creation', start: approvalDate, end: orderCreateDate, baseline: defaultBaseline[2] },
+                    { idx: 4, text: 'PO Approval', start: orderCreateDate, end: orderApproveDate, baseline: defaultBaseline[3] },
+                    { idx: 5, text: 'Goods Receipt', start: orderApproveDate, end: deliveryDate, baseline: 0 }
                 ];
 
                 steps.forEach(step => {
@@ -179,14 +198,36 @@ module.exports = cds.service.impl(async function (srv) {
                     if (endTimeDate < startTime) {
                         endTime = new Date(startTime.getTime() + 24 * 60 * 60 * 1000).toISOString();
                     }
+                    
+                    // 计算实际天数
+                    const actualDays = Math.ceil((new Date(endTime) - new Date(step.start)) / (1000 * 60 * 60 * 24));
+                    
+                    // 添加实际任务条
                     timelines.push({
                         id: `${idBase}_${step.idx}`,
                         text: step.text,
                         type: 'task',
                         startTime: new Date(step.start).toISOString(),
                         endTime: new Date(endTime).toISOString(),
+                        baselineDays: step.baseline || 0,
+                        actualDays: actualDays,
                         purchaseRequest_ID: pr.ID
                     });
+                    
+                    // 如果有基准时间，添加灰色基准条
+                    if (step.baseline && step.baseline > 0) {
+                        const baselineEndTime = addDays(step.start, step.baseline);
+                        timelines.push({
+                            id: `${idBase}_${step.idx}_baseline`,
+                            text: `${step.text} (Baseline: ${step.baseline} days)`,
+                            type: 'baseline',
+                            startTime: new Date(step.start).toISOString(),
+                            endTime: new Date(baselineEndTime).toISOString(),
+                            baselineDays: step.baseline,
+                            actualDays: actualDays,
+                            purchaseRequest_ID: pr.ID
+                        });
+                    }
                 });
             });
 
@@ -284,9 +325,9 @@ module.exports = cds.service.impl(async function (srv) {
 3. 计算计划执行天数：EINDT - BADAT；
 4. 计算总已执行天数：阶段1+阶段2+阶段3+阶段4；
 5. 判断阶段超期：
-- 实际天数 > 对应ZAVPHT → 红色，否则绿色；
+- 实际天数 > 对应ZAVPH → 红色，否则绿色；
 6. 判断总体超期（关键逻辑）：
-- 如果总已执行天数已超过ZTAVPH（总基准天数） → 红色预警；
+- 如果计划执行天数已超过ZTAVPH（总基准天数） → 绿色预警，否则就是红色预警
 - 如果2个及以上阶段超期 → 红色预警；
 - 如果1个阶段超期 → 黄色预警；
 - 如果无阶段超期且进度正常 → 绿色。
@@ -404,49 +445,29 @@ module.exports = cds.service.impl(async function (srv) {
                     const werks = documentInfo.werks || '1010';
                     console.log(`  → 获取物料组 ${matkl} 工厂 ${werks} 的基准时间...`);
                     
-                    // 默认基准时间（当CPI调用失败时使用）- 根据物料组返回对应数据
-                    const baselineDefaults = {
-                        '0301001': { zavpht1: '7', zavpht2: '2', zavpht3: '10', zavpht4: '25', ztavph: '44' },
-                        '0303001': { zavpht1: '7', zavpht2: '2', zavpht3: '10', zavpht4: '10', ztavph: '29' },
-                        '0101001': { zavpht1: '7', zavpht2: '2', zavpht3: '10', zavpht4: '10', ztavph: '29' }
+                    // Mock数据（当CPI调用失败时使用）- 基于Postman实际返回的4种组合
+                    const baselineMockData = {
+                        '0301001_1010': { werks: '1010', matkl: '0301001', zavpht1: '7', zavpht2: '2', zavpht3: '10', zavpht4: '25', ztavph: '44', zyem: '202511' },
+                        '0101001_1500': { werks: '1500', matkl: '0101001', zavpht1: '7', zavpht2: '2', zavpht3: '10', zavpht4: '10', ztavph: '29', zyem: '202511' },
+                        '0101001_1010': { werks: '1010', matkl: '0101001', zavpht1: '7', zavpht2: '2', zavpht3: '10', zavpht4: '10', ztavph: '29', zyem: '202511' },
+                        '0101009_1010': { werks: '1010', matkl: '0101009', zavpht1: '7', zavpht2: '2', zavpht3: '10', zavpht4: '10', ztavph: '29', zyem: '202511' }
                     };
-                    const defaultValues = baselineDefaults[matkl] || baselineDefaults['0301001'];
                     
-                    let baselineTime = {
-                        werks: werks,
-                        matkl: matkl,
-                        ...defaultValues,
-                        zyem: '202511'
-                    };
+                    let baselineTime = null;
 
                     try {
-                        // 使用 POST 方法调用 AVPHT CPI（与PowerShell测试一致）
-                        // 首先获取 OAuth Token
-                        const tokenUrl = 'https://isuite-eu-prem-01.authentication.eu10.hana.ondemand.com/oauth/token';
-                        const clientId = 'sb-8fa18f5e-a0bc-4dfd-8d9e-0db94f224631!b517022|it-rt-isuite-eu-prem-01!b410603';
-                        const clientSecret = '7e079c33-b35d-42bf-bc76-38cbbb038f78$KOEvWQ6c6kqNVkQs--tZPeYlPZHFKaSDXfVg184otL0=';
-
-                        const tokenResponse = await axios({
-                            method: 'post',
-                            url: tokenUrl,
-                            headers: {
-                                'Authorization': `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
-                                'Content-Type': 'application/x-www-form-urlencoded'
-                            },
-                            data: 'grant_type=client_credentials',
-                            timeout: 60000
-                        });
-
-                        const accessToken = tokenResponse.data.access_token;
+                        // 使用 GET 方法调用 AVPHT CPI
+                        const username = 'sb-8fa18f5e-a0bc-4dfd-8d9e-0db94f224631!b517022|it-rt-isuite-eu-prem-01!b410603';
+                        const password = '7e079c33-b35d-42bf-bc76-38cbbb038f78$KOEvWQ6c6kqNVkQs--tZPeYlPZHFKaSDXfVg184otL0=';
 
                         const baselineResponse = await axios({
-                            method: 'post',
+                            method: 'get',
                             url: 'https://isuite-eu-prem-01.it-cpi026-rt.cfapps.eu10-002.hana.ondemand.com/http/case1/AVPHT',
                             headers: {
-                                'Authorization': `Bearer ${accessToken}`,
+                                'Authorization': `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`,
                                 'Content-Type': 'application/json'
                             },
-                            data: {
+                            params: {
                                 matkl: matkl,
                                 werks: werks,
                                 zyem: '202511'
@@ -455,13 +476,24 @@ module.exports = cds.service.impl(async function (srv) {
                         });
 
                         if (baselineResponse.data) {
-                            // 直接使用返回的数据（可能是对象格式）
                             baselineTime = baselineResponse.data;
                             console.log(`  ✓ 基准时间获取成功:`, JSON.stringify(baselineTime));
                         }
                     } catch (cpiError) {
-                        console.warn(`  ⚠ AVPHT CPI调用失败: ${cpiError.message}`);
-                        console.warn(`  → 使用默认基准时间继续分析`);
+                        console.error(`  ✗ AVPHT CPI调用失败: ${cpiError.message}`);
+                        if (cpiError.response) {
+                            console.error(`  Response status: ${cpiError.response.status}`);
+                            console.error(`  Response data:`, cpiError.response.data);
+                        }
+                        
+                        // 使用mock数据作为fallback
+                        const mockKey = `${matkl}_${werks}`;
+                        baselineTime = baselineMockData[mockKey] || baselineMockData['0301001_1010'];
+                        console.log(`  → 使用Mock数据作为fallback:`, JSON.stringify(baselineTime));
+                    }
+
+                    if (!baselineTime) {
+                        throw new Error('基准时间数据为空');
                     }
 
                     // 调用 AI Core 进行分析

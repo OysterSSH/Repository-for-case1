@@ -34,9 +34,9 @@ sap.ui.define([
             });
             // Also initialize chartData to zeros so the chart renders empty initially
             oViewModel.setProperty("/chartData", [
-                { priority: "高", value: 0 },
-                { priority: "中", value: 0 },
-                { priority: "低", value: 0 }
+                { priority: "High", value: 0 },
+                { priority: "Medium", value: 0 },
+                { priority: "Low", value: 0 }
             ]);
             this.getView().setModel(oViewModel, "ui");
 

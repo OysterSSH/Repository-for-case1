@@ -87,9 +87,11 @@ entity PurchaseFlow : managed {
 entity PurchaseProcessTimeline : managed {
   key id                : String;
       text              : String;
-      type              : String;
+      type              : String;  // 'task' or 'baseline'
       startTime         : DateTime;
       endTime           : DateTime;
+      baselineDays      : Integer;  // AVPHT基准天数
+      actualDays        : Integer;  // 实际执行天数
       @assert.integrity : false
       purchaseRequest   : Association to PurchaseRequests;
 }

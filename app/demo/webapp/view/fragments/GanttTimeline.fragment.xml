@@ -52,7 +52,7 @@
 					<table:columns>
 						<!-- Responsible Person -->
 						<table:Column width="auto" minWidth="120">
-							<Label text="负责人" design="Bold"/>
+							<Label text="Responsible" design="Bold"/>
 							<table:template>
 								<HBox alignItems="Center">
 									<core:Icon
@@ -69,7 +69,7 @@
 						
 						<!-- Process Step -->
 						<table:Column width="auto" minWidth="140">
-							<Label text="步骤" design="Bold"/>
+							<Label text="Step" design="Bold"/>
 							<table:template>
 								<VBox>
 									<Text text="{text}" wrapping="false"/>
@@ -79,7 +79,7 @@
 						
 						<!-- Start Date -->
 						<table:Column width="auto" sortProperty="startTime" minWidth="110">
-							<Label text="开始日期" design="Bold"/>
+							<Label text="Start Date" design="Bold"/>
 							<table:template>
 								<VBox>
 									<Text text="{
@@ -92,7 +92,7 @@
 						
 						<!-- End Date -->
 						<table:Column width="auto" sortProperty="endTime" minWidth="110">
-							<Label text="结束日期" design="Bold"/>
+							<Label text="End Date" design="Bold"/>
 							<table:template>
 								<VBox>
 									<Text text="{
@@ -104,20 +104,26 @@
 						</table:Column>
 						
 						<!-- Duration -->
-						<table:Column width="auto" minWidth="90">
-							<Label text="时间" design="Bold"/>
+						<table:Column width="auto" minWidth="120">
+							<Label text="Duration" design="Bold"/>
 							<table:template>
 								<VBox>
-									<ObjectNumber
-										number="{
-											parts: ['startTime', 'endTime'],
-											formatter: 'handler.calculateDuration'
-										}"
-										unit="天"
-										state="{
-											parts: ['startTime', 'endTime'],
-											formatter: 'handler.getDurationState'
-										}"/>
+									<HBox alignItems="Center">
+										<ObjectNumber
+											number="{actualDays}"
+											unit="Days"
+											state="{
+												parts: ['actualDays', 'baselineDays'],
+												formatter: 'handler.getDurationState'
+											}"
+											class="sapUiTinyMarginEnd"/>
+										<Text 
+											text="{
+												parts: ['baselineDays', 'type'],
+												formatter: 'handler.formatBaselineText'
+											}"
+											class="sapUiTinyMarginBegin"/>
+									</HBox>
 								</VBox>
 							</table:template>
 						</table:Column>
@@ -132,27 +138,23 @@
                                 formatter: 'handler.getAIDurationState'
                             }">
 							
-							<!-- Background layer: Gray background for delayed tasks -->
+							<!-- Background layer: Gray baseline for AVPHT reference -->
 							<gantt:shapes1>
-								<!-- Background for 15-30 day tasks (gray for 0-15 days) -->
+								<!-- Gray baseline bar showing AVPHT expected duration -->
 								<gantt:BaseRectangle
-									visible="{path: 'type', formatter: 'handler.isTask'}"
-									shapeId="{id}_bg_15"
+									visible="{path: 'type', formatter: 'handler.isBaseline'}"
+									shapeId="{id}_baseline"
 									time="{path: 'startTime', formatter: 'handler.fnTimeConverter'}"
-									endTime="{
-										parts: ['startTime', 'endTime'],
-										formatter: 'handler.getBackgroundEndTime'
-									}"
-									fill="{
-										parts: ['startTime', 'endTime'],
-										formatter: 'handler.getBackgroundColor'
-									}"
-									strokeWidth="0"
-									height="48"
+									endTime="{path: 'endTime', formatter: 'handler.fnTimeConverter'}"
+									fill="#CCCCCC"
+									stroke="#999999"
+									strokeWidth="1"
+									height="20"
 									rx="0"
 									ry="0"
 									selectable="false"
-									hoverable="false"/>
+									hoverable="true"
+									showTitle="false"/>
 							</gantt:shapes1>
 							
 							<!-- Main task layer -->

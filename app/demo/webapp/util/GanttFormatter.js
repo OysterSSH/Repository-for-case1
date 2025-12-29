@@ -41,6 +41,28 @@ sap.ui.define([
 		},
 
 		/**
+		 * Check if the type is 'baseline'
+		 * @param {string} type - The type value
+		 * @returns {boolean} True if type is 'baseline'
+		 */
+		isBaseline: function (type) {
+			return type === 'baseline';
+		},
+
+		/**
+		 * Format baseline text to show expected days
+		 * @param {number} baselineDays - Baseline days from AVPHT
+		 * @param {string} type - Task type
+		 * @returns {string} Formatted baseline text
+		 */
+		formatBaselineText: function (baselineDays, type) {
+			if (type === 'baseline' || !baselineDays || baselineDays === 0) {
+				return '';
+			}
+			return '(Baseline: ' + baselineDays + ' days)';
+		},
+
+		/**
 		 * Converts ISO timestamp to JavaScript Date object for Gantt chart
 		 * @param {string} sTimestamp - ISO timestamp string (e.g., "2025-08-01T09:00:00Z")
 		 * @returns {Date} JavaScript Date object
@@ -105,19 +127,33 @@ sap.ui.define([
 
 		/**
 		 * Get state based on duration for ObjectNumber
-		 * @param {string} startTime - Start time
-		 * @param {string} endTime - End time
+		 * @param {number} actualDays - Actual days
+		 * @param {number} baselineDays - Baseline days from AVPHT
 		 * @returns {string} State: Error, Warning, Success, or None
 		 */
-		getDurationState: function (startTime, endTime) {
-			var duration = this.calculateDuration(startTime, endTime);
+		getDurationState: function (actualDays, baselineDays) {
+			if (!actualDays) {
+				return "None";
+			}
 			
-			if (duration > 30) {
-				return "Error"; // Red for long tasks
-			} else if (duration >= 15) {
-				return "Warning"; // Orange for medium tasks
-			} else if (duration > 0) {
-				return "Success"; // Green for short tasks
+			// If we have baseline, compare with it
+			if (baselineDays && baselineDays > 0) {
+				if (actualDays > baselineDays) {
+					return "Error"; // Red: exceeded baseline
+				} else if (actualDays === baselineDays) {
+					return "Warning"; // Orange: at baseline
+				} else {
+					return "Success"; // Green: under baseline
+				}
+			}
+			
+			// Fallback to duration-based coloring
+			if (actualDays > 30) {
+				return "Error";
+			} else if (actualDays >= 15) {
+				return "Warning";
+			} else if (actualDays > 0) {
+				return "Success";
 			}
 			
 			return "None";

@@ -90,7 +90,7 @@
                         </layoutData>
                         <Label text=" " class="filterLabel"/>
                         <Button
-                            text="重置"
+                            text="Reset"
                             icon="sap-icon://clear-filter"
                             press=".onClearFilters"
                             type="Emphasized"
@@ -126,8 +126,8 @@
                                             number="{ui>/statistics/total}"
                                             emphasized="true"
                                             class="kpiNumber"/>
-                                        <Text text="总订单数" class="kpiTitle"/>
-                                        <Text text="采购申请" class="kpiLabel"/>
+                                        <Text text="{i18n>totalRequests}" class="kpiTitle"/>
+                                        <Text text="{i18n>totalRequestsSubtitle}" class="kpiLabel"/>
                                     </VBox>
                                 </HBox>
                             </f:content>
@@ -144,8 +144,8 @@
                                             emphasized="true"
                                             state="Error"
                                             class="kpiNumber"/>
-                                        <Text text="高优先级" class="kpiTitle"/>
-                                        <Text text="非常紧急" class="kpiLabel"/>
+                                        <Text text="{i18n>highPriority}" class="kpiTitle"/>
+                                        <Text text="{i18n>highPrioritySubtitle}" class="kpiLabel"/>
                                     </VBox>
                                 </HBox>
                             </f:content>
@@ -162,8 +162,8 @@
                                             emphasized="true"
                                             state="Warning"
                                             class="kpiNumber"/>
-                                        <Text text="中优先级" class="kpiTitle"/>
-                                        <Text text="一般紧急" class="kpiLabel"/>
+                                        <Text text="{i18n>mediumPriority}" class="kpiTitle"/>
+                                        <Text text="{i18n>mediumPrioritySubtitle}" class="kpiLabel"/>
                                     </VBox>
                                 </HBox>
                             </f:content>
@@ -180,8 +180,8 @@
                                             emphasized="true"
                                             state="Success"
                                             class="kpiNumber"/>
-                                        <Text text="低优先级" class="kpiTitle"/>
-                                        <Text text="正常状态" class="kpiLabel"/>
+                                        <Text text="{i18n>lowPriority}" class="kpiTitle"/>
+                                        <Text text="{i18n>lowPrioritySubtitle}" class="kpiLabel"/>
                                     </VBox>
                                 </HBox>
                             </f:content>
@@ -203,7 +203,7 @@
                                     vizProperties="{
                                         title: {
                                             visible: true,
-                                            text: '采购单据的价值统计'
+                                            text: 'Purchase Documents Value Statistics'
                                         },
                                         plotArea: {
                                             dataLabel: {
@@ -218,21 +218,21 @@
                                                         properties: {
                                                             color: '#dc3545'
                                                         },
-                                                        displayName: '高优先级'
+                                                        displayName: 'High Priority'
                                                     },
                                                     {
                                                         dataContext: { Priority: '中' },
                                                         properties: {
                                                             color: '#fd7e14'
                                                         },
-                                                        displayName: '中优先级'
+                                                        displayName: 'Medium Priority'
                                                     },
                                                     {
                                                         dataContext: { Priority: '低' },
                                                         properties: {
                                                             color: '#28a745'
                                                         },
-                                                        displayName: '低优先级'
+                                                        displayName: 'Low Priority'
                                                     }
                                                 ]
                                             }
@@ -240,13 +240,13 @@
                                         valueAxis: {
                                             title: {
                                                 visible: true,
-                                                text: '总价值 (CNY)'
+                                                text: 'Total Value (CNY)'
                                             }
                                         },
                                         categoryAxis: {
                                             title: {
                                                 visible: true,
-                                                text: '订单状态'
+                                                text: 'Order Status'
                                             }
                                         },
                                         legend: {
@@ -308,39 +308,39 @@
                 
                 <table:extension>
                     <OverflowToolbar>
-                        <Title text="采购单据" level="H4"/>
+                        <Title text="{i18n>tableTitle}" level="H4"/>
                         <ToolbarSpacer/>
                         <Button 
-                            text="AI 分析" 
+                            text="{i18n>aiAnalysis}" 
                             icon="sap-icon://da"
                             press=".onAiPress"
                             type="Emphasized"
-                            tooltip="开始AI智能分析"/>
+                            tooltip="{i18n>startAiAnalysis}"/>
                         <Button 
-                            text="创建" 
+                            text="{i18n>create}" 
                             icon="sap-icon://create"
                             press=".onCreatePress"
                             type="Default"/>
                         <Button 
-                            text="编辑" 
+                            text="{i18n>edit}" 
                             icon="sap-icon://edit"
                             press=".onEditPress"
                             type="Transparent"
                             enabled="{= ${viewModel>/selectedItemsCount} === 1 }"/>
                         <Button 
-                            text="删除" 
+                            text="{i18n>delete}" 
                             icon="sap-icon://delete"
                             press=".onDeletePress"
                             type="Transparent"
                             enabled="{= ${viewModel>/selectedItemsCount} > 0 }"/>
                         <ToolbarSeparator/>
                         <Button 
-                            text="导出到 Excel" 
+                            text="{i18n>exportToExcel}" 
                             icon="sap-icon://excel-attachment"
                             press=".onExportToExcel"
                             type="Transparent"/>
                         <Button 
-                            text="切换高亮" 
+                            text="{i18n>toggleHighlights}" 
                             press=".onToggleHighlights"
                             type="Transparent"/>
                     </OverflowToolbar>
@@ -468,11 +468,11 @@
                                     icon="sap-icon://outdent" 
                                     type="Transparent" 
                                     press=".onShowAiDetail"
-                                    tooltip="查看 AI 分析详情"
+                                    tooltip="View AI Analysis Details"
                                     class="sapUiTinyMarginBegin"
                                     visible="{ui>/aiAnalysisCompleted}"/>
                                 <Text 
-                                    text="{= ${ui>/aiAnalysisCompleted} ? (${priority_code} === '1_high' ? '非常紧急' : ${priority_code} === '2_medium' ? '一般紧急' : '正常状态') : '' }" 
+                                    text="{= ${ui>/aiAnalysisCompleted} ? (${priority_code} === '1_high' ? 'Very Urgent' : ${priority_code} === '2_medium' ? 'Moderately Urgent' : 'Normal Status') : '' }" 
                                     textAlign="Center" 
                                     class="sapUiTinyMarginEnd"/>
                             </HBox>
