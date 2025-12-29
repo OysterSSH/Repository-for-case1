@@ -1,0 +1,14 @@
+# CPI Configuration
+CPI_BASE_URL=https://isuite-eu-prem-01.it-cpi026-rt.cfapps.eu10-002.hana.ondemand.com/http/case1/EKPO
+CPI_URL_2=https://isuite-eu-prem-01.it-cpi026-rt.cfapps.eu10-002.hana.ondemand.com/http/case1/AVPHT
+CPI_CLIENT_ID=sb-8fa18f5e-a0bc-4dfd-8d9e-0db94f224631!b517022|it-rt-isuite-eu-prem-01!b410603
+CPI_CLIENT_SECRET=7e079c33-b35d-42bf-bc76-38cbbb038f78$KOEvWQ6c6kqNVkQs--tZPeYlPZHFKaSDXfVg184otL0=
+
+
+
+# SAP AI Core Configuration
+AI_CORE_API_URL=https://api.ai.intprod-eu12.eu-central-1.aws.ml.hana.ondemand.com
+AI_CORE_AUTH_URL=https://test-a2diuda5.authentication.eu12.hana.ondemand.com/oauth/token
+AI_CORE_CLIENT_ID=sb-a5721416-598e-46ac-a6bf-83c9294e23a6!b1227529|xsuaa_std!b318061
+AI_CORE_CLIENT_SECRET=aab8b06b-0ec4-425c-b35a-5db7db52e6df$peMRv-hUvsxsAhmImP1NqlF1XSvwWpFODy9RBUALamo=
+AI_CORE_DEPLOYMENT_URL=https://api.ai.intprod-eu12.eu-central-1.aws.ml.hana.ondemand.com/v2/inference/deployments/dcaee3dbfe6229c1/chat/completions?api-version=2023-05-15

@@ -24,21 +24,9 @@ module.exports = cds.service.impl(async function (srv) {
         PurchaseProcessTimeline
     } = srv.entities;
 
-    // ===== 新增：服务启动时自动同步 S/4 数据 =====
-    srv.on('served', async () => {
-        console.log('========================================');
-        console.log('正在从 S/4 系统同步数据...');
-        console.log('========================================');
-        try {
-            await syncS4Data();
-            console.log('✓ S/4 数据同步完成');
-            console.log('========================================');
-        } catch (error) {
-            console.error('✗ S/4 数据同步失败:', error.message);
-            console.error('========================================');
-            // 即使同步失败也不影响服务启动
-        }
-    });
+    // ===== 数据同步标志 =====
+    let isDataSynced = false;
+    let isSyncing = false;
 
     // ===== 新增：同步 S/4 数据的函数 =====
     async function syncS4Data() {
@@ -70,6 +58,16 @@ module.exports = cds.service.impl(async function (srv) {
 
             const items = data.Zi_MM_EKPO.Zi_MM_EKPOType;
             console.log(`→ 收到 ${items.length} 条记录`);
+            console.log('→ CPI 原始数据示例:', JSON.stringify(items[0]).substring(0, 500));
+            
+            // 显示第一条记录的所有日期字段用于调试
+            console.log('\n=== 第一条记录的日期字段 ===');
+            console.log(`  BADAT (采购申请日期): ${items[0].badat}`);
+            console.log(`  FRGDT (申请审批日期): ${items[0].frgdt}`);
+            console.log(`  AEDAT (订单修改日期): ${items[0].aedat}`);
+            console.log(`  ZPORDT (订单审批日期): ${items[0].zpordt}`);
+            console.log(`  EINDT (计划交付日期): ${items[0].eindt}`);
+            console.log('===========================\n');
 
             // 3. 清空现有数据
             await DELETE.from(PurchaseRequests);
@@ -91,72 +89,45 @@ module.exports = cds.service.impl(async function (srv) {
                 console.log('✓ 供应商主数据已补齐');
             }
 
-            // 4. 映射并插入新数据
+            // 4. 直接使用 CPI 原始数据，但日期需要转换为 Date 类型格式
+            // CPI 返回什么就存什么，但日期字段需要符合 CAP Date 类型要求
             const newRecords = items.map(item => {
-                // 计算总价值
-                const quantity = parseFloat(item.menge || 0);
-                const unitPrice = parseFloat(item.netpr || 0);
-                const totalValue = (quantity * unitPrice).toFixed(2);
-
-                // 解析日期（只取日期部分）
+                // 转换日期格式：从 "2025-11-01T00:00:00.000" 转为 "2025-11-01"
                 const parseDate = (dateStr) => {
                     if (!dateStr) return null;
-                    return dateStr.split('T')[0];
-                };
-
-                // 根据交货日期判断优先级
-                const determinePriority = (deliveryDate) => {
-                    if (!deliveryDate) return '3_low';
-                    const today = new Date();
-                    const delivery = new Date(deliveryDate);
-                    const diffDays = Math.floor((delivery - today) / (1000 * 60 * 60 * 24));
-                    
-                    if (diffDays < 7) return '1_high';      // 7天内交货 - 高优先级
-                    if (diffDays < 30) return '2_medium';   // 30天内交货 - 中优先级
-                    return '3_low';                          // 30天以上 - 低优先级
+                    // 如果包含 'T'，只取日期部分
+                    return dateStr.includes('T') ? dateStr.split('T')[0] : dateStr;
                 };
 
                 const record = {
-                    identifier: item.banfn,                          // 采购申请号
-                    requestDate: parseDate(item.badat),              // 采购申请日期
-                    material: item.matnr,                            // 物料号
-                    shortText: item.txz01,                           // 短文本描述
-                    purchaseQuantity: quantity,                      // 采购数量
-                    purchaseOrder: item.ebeln,                       // 采购订单号
-                    project: item.ebelp,                             // 采购订单项目号
-                    totalValue: totalValue,                          // 总价值
-                    deliveryDate: parseDate(item.eindt),             // 交货日期
-                    deliveryAddress: item.werks || 'S/4HANA',        // 工厂作为交货地址
+                    // ===== 完全使用 CPI 原始值 =====
+                    identifier: item.banfn,                          // banfn
+                    purchaseOrder: item.ebeln,                       // ebeln
+                    project: item.bnfpo,                             // bnfpo
+                    material: item.matnr,                            // matnr
+                    shortText: item.txz01,                           // txz01
+                    purchaseQuantity: item.menge,                    // menge - 原始值
+                    totalValue: item.netpr,                          // netpr - 原始值
                     
-                    // 新增：三个缺失的日期字段映射
-                    modifyDate: parseDate(item.aedat),               // 修改日期 (aedat)
-                    approvalDate: parseDate(item.frgdt),             // 审批日期 (frgdt)
-                    orderDate: parseDate(item.budat),                // 下单日期 (budat)
+                    // ===== 日期字段 - 转换为 CAP Date 格式 (YYYY-MM-DD) =====
+                    requestDate: parseDate(item.badat),              // badat
+                    approvalDate: parseDate(item.frgdt),             // frgdt
+                    modifyDate: parseDate(item.aedat),               // aedat
+                    orderDate: parseDate(item.zpordt),               // zpordt
+                    deliveryDate: parseDate(item.eindt),             // eindt
                     
-                    // 关联字段
-                    orderUnit_code: item.meins || 'KG',              // 订单单位
-                    currency_code: item.waers || 'CNY',              // 货币
-                    supplier_ID: item.lifnr,                         // 供应商
+                    // ===== 其他字段 - 完全保持原始值 =====
+                    deliveryAddress: item.werks,                     // werks
+                    orderUnit_code: item.meins,                      // meins
+                    currency_code: item.waers,                       // waers
+                    supplier_ID: item.lifnr,                         // lifnr
                     
-                    // 状态字段
+                    // ===== 状态字段 =====
                     requestStatus_code: item.elikz === 'true' ? 'approved' : 'new',
-                    priority_code: determinePriority(parseDate(item.eindt)),
+                    priority_code: '3_low',
 
-                    // 新增：保存原始 CPI 数据用于 AI 分析
-                    cpiRawData: JSON.stringify({
-                        bnfpo: item.bnfpo,
-                        banfn: item.banfn,
-                        ebelp: item.ebelp,
-                        ebeln: item.ebeln,
-                        eindt: item.eindt,
-                        zpordt: item.zpordt,
-                        badat: item.badat,
-                        matkl: item.matkl,
-                        aedat: item.aedat,
-                        frgdt: item.frgdt,
-                        werks: item.werks,
-                        budat: item.budat
-                    }),
+                    // ===== 保存完整原始 CPI 数据用于 AI 分析 =====
+                    cpiRawData: JSON.stringify(item),                // 保存完整原始数据
                     
                     // 关键：设置为Active Entity，不是Draft
                     IsActiveEntity: true,
@@ -237,11 +208,10 @@ module.exports = cds.service.impl(async function (srv) {
         }
     }
 
-    // ===== 修改：在服务 READ 之前触发同步 =====
-    let isDataSynced = false;
-    
+    // ===== 在首次 READ 之前触发同步 =====
     srv.before('READ', 'PurchaseRequests', async (req) => {
-        if (!isDataSynced) {
+        if (!isDataSynced && !isSyncing) {
+            isSyncing = true;
             console.log('========================================');
             console.log('首次读取数据，正在从 S/4 系统同步数据...');
             console.log('========================================');
@@ -254,11 +224,13 @@ module.exports = cds.service.impl(async function (srv) {
                 console.error('✗ S/4 数据同步失败:', error.message);
                 console.error('========================================');
                 // 即使同步失败也允许继续读取（可能有旧数据）
+            } finally {
+                isSyncing = false;
             }
         }
     });
 
-    // ===== 新增：获取 AI Core Access Token =====
+    // ===== Obtain AI Core Access Token =====
     async function getAICoreToken() {
         try {
             const response = await axios({
@@ -293,32 +265,31 @@ module.exports = cds.service.impl(async function (srv) {
             const prompt = `你现在需要扮演采购流程超期预警分析师，核心任务是根据采购单据信息和物料基准采购时间表，判断采购单据是否需要超期预警，并输出结构化结果。以下是具体要求：
 
 一、输入信息
-- 采购单据信息：包含banfn（采购申请）、bnfpo（申请项）、ebeln（采购订单）、ebelp（订单项）、eindt（交货日期）、matkl（物料组）、werks（工厂）、badat（采购申请日期）、frgdt（购申请审批日期）、aedat（采购订单日期）、zpordt（采购订单审批日期）、budat（实际收货日期）字段。具体单据信息如下：${JSON.stringify(documentInfo)}
+- 采购单据信息：包含banfn（采购申请）、bnfpo（申请项）、ebeln（采购订单）、ebelp（订单项）、eindt（交货日期）、matkl（物料组）、werks（工厂）、badat（采购申请日期）、frgdt（购申请审批日期）、aedat（采购订单日期）、zpordt（采购订单审批日期）字段。具体单据信息如下：${JSON.stringify(documentInfo)}
 
 - 物料基准采购时间表：需包含werks（工厂）、matkl（物料组）、zavpht1（阶段1基准天数）、zavpht2（阶段2基准天数）、zavpht3（阶段3基准天数）、zavpht4（阶段4基准天数）、ztavph（总平均执行天数）、zyem（年月）字段及对应值。具体基准时间表如下：${JSON.stringify(baselineTime)}
 
 二、执行规则与边界
 1. 所有日期计算为自然日差值；
 2. 按"阶段超期→总体超期"的顺序执行；
-3. 阶段划分如下：阶段1=采购申请创建到采购申请审批；阶段2=采购申请审批到采购订单创建；阶段3=采购订单创建到采购订单审批；阶段4=采购订单审批到采购收货。
+3. 阶段划分如下：阶段1=采购申请创建到采购申请审批(BADAT到FRGDT)；阶段2=采购申请审批到采购订单创建(FRGDT到AEDAT)；阶段3=采购订单创建到采购订单审批(AEDAT到ZPORDT)；阶段4=采购订单审批到计划交付日期(ZPORDT到EINDT)。
 
 三、任务执行步骤
-1. 提取关键日期：BADAT、FRGDT、AEDAT、ZPORDT、BUDAT、EINDT；
+1. 提取关键日期：BADAT、FRGDT、AEDAT、ZPORDT、EINDT；
 2. 计算阶段实际天数：
 - 阶段1：FRGDT - BADAT
 - 阶段2：AEDAT - FRGDT
 - 阶段3：ZPORDT - AEDAT
-- 阶段4：BUDAT - ZPORDT
+- 阶段4：EINDT - ZPORDT（从订单审批到计划交付）
 3. 计算计划执行天数：EINDT - BADAT；
-4. 计算总实际执行天数：阶段1+阶段2+阶段3+阶段4；
+4. 计算总已执行天数：阶段1+阶段2+阶段3+阶段4；
 5. 判断阶段超期：
 - 实际天数 > 对应ZAVPHT → 红色，否则绿色；
-6. 判断总体超期：
-- 若（计划执行天数 - 总实际执行天数） < ZTAVPH → 红色预警；
-- 若（计划执行天数 - ZTAVPH） ≥ 0：
-  - 无阶段超期 → 绿色；
-  - 1个阶段超期 → 黄色预警；
-  - 2个及以上阶段超期 → 红色预警。
+6. 判断总体超期（关键逻辑）：
+- 如果总已执行天数已超过ZTAVPH（总基准天数） → 红色预警；
+- 如果2个及以上阶段超期 → 红色预警；
+- 如果1个阶段超期 → 黄色预警；
+- 如果无阶段超期且进度正常 → 绿色。
 
 四、输出格式要求
 必须以JSON格式输出：{
@@ -334,7 +305,8 @@ module.exports = cds.service.impl(async function (srv) {
   }
 }`;
 
-            // 3. 调用 AI Core API
+            // 3. Call AI Core API
+            console.log('  → 正在调用 AI Core API...');
             const response = await axios({
                 method: 'post',
                 url: 'https://api.ai.intprod-eu12.eu-central-1.aws.ml.hana.ondemand.com/v2/inference/deployments/dcaee3dbfe6229c1/chat/completions?api-version=2023-05-15',
@@ -352,27 +324,46 @@ module.exports = cds.service.impl(async function (srv) {
                     ],
                     frequency_penalty: 0,
                     presence_penalty: 0,
-                    max_tokens: 2000,
-                    temperature: 0.7
+                    //max_completion_tokens: 2000
                 },
-                timeout: 60000
+                timeout: 120000
             });
 
-            // 4. 解析 AI 返回结果
-            const aiResponse = response.data.choices[0].message.content;
+            console.log('  → AI Core 响应状态:', response.status);
+            console.log('  → AI Core 响应结构:', JSON.stringify(response.data).substring(0, 300));
             
-            // 尝试从返回内容中提取 JSON
+            const aiResponse = response.data.choices?.[0]?.message?.content || '';
+            console.log('  → AI原始返回内容:', aiResponse ? aiResponse.substring(0, 500) : '(空)');
+            
+            
             let aiResult;
             try {
-                // 如果返回的是纯 JSON
+                
                 aiResult = JSON.parse(aiResponse);
             } catch (e) {
-                // 如果返回的是包含 JSON 的文本，尝试提取
-                const jsonMatch = aiResponse.match(/\{[\s\S]*\}/);
-                if (jsonMatch) {
-                    aiResult = JSON.parse(jsonMatch[0]);
-                } else {
-                    throw new Error('AI 返回格式无法解析');
+                // 清理AI返回内容：移除markdown代码块标记、前后空白等
+                let cleanedResponse = aiResponse
+                    .replace(/```json\s*/g, '')  // 移除 ```json
+                    .replace(/```\s*/g, '')       // 移除 ```
+                    .trim();
+                
+                try {
+                    // 再次尝试解析清理后的内容
+                    aiResult = JSON.parse(cleanedResponse);
+                } catch (e2) {
+                    // 如果还是失败，尝试提取第一个完整的JSON对象
+                    const jsonMatch = cleanedResponse.match(/\{[\s\S]*\}/);
+                    if (jsonMatch) {
+                        try {
+                            aiResult = JSON.parse(jsonMatch[0]);
+                        } catch (e3) {
+                            console.error('  ✗ JSON解析失败，原始内容:', aiResponse);
+                            throw new Error('AI 返回格式无法解析');
+                        }
+                    } else {
+                        console.error('  ✗ 无法找到JSON格式，原始内容:', aiResponse);
+                        throw new Error('AI 返回格式无法解析');
+                    }
                 }
             }
 
@@ -399,9 +390,6 @@ module.exports = cds.service.impl(async function (srv) {
             console.log(`→ 找到 ${purchaseRequests.length} 条记录需要分析`);
 
             const results = [];
-            const username = 'sb-8fa18f5e-a0bc-4dfd-8d9e-0db94f224631!b517022|it-rt-isuite-eu-prem-01!b410603';
-            const password = '7e079c33-b35d-42bf-bc76-38cbbb038f78$KOEvWQ6c6kqNVkQs--tZPeYlPZHFKaSDXfVg184otL0=';
-            const auth = Buffer.from(`${username}:${password}`).toString('base64');
 
             // 2. 遍历每条记录进行分析
             for (const record of purchaseRequests) {
@@ -411,45 +399,98 @@ module.exports = cds.service.impl(async function (srv) {
                     // 解析原始 CPI 数据
                     const documentInfo = JSON.parse(record.cpiRawData || '{}');
                     
-                    // 获取年月（格式：YYYYMM）
-                    const requestDate = new Date(documentInfo.badat);
-                    const zyem = '202511'; // 固定为202512以匹配基准时间数据
+                    // 调用 AVPHT CPI 获取基准时间
+                    const matkl = documentInfo.matkl || '0301001';
+                    const werks = documentInfo.werks || '1010';
+                    console.log(`  → 获取物料组 ${matkl} 工厂 ${werks} 的基准时间...`);
                     
-                    // 2.1 调用 AVPHT CPI 获取基准时间
-                    console.log(`  → 获取物料组 ${documentInfo.matkl} 的基准时间...`);
-                    const baselineResponse = await axios({
-                        method: 'post',
-                        url: 'https://isuite-eu-prem-01.it-cpi026-rt.cfapps.eu10-002.hana.ondemand.com/http/case1/AVPHT',
-                        headers: {
-                            'Authorization': `Basic ${auth}`,
-                            'Content-Type': 'application/json'
-                        },
-                        data: {
-                            matkl: documentInfo.matkl,
-                            werks: documentInfo.werks,
-                            zyem: zyem
-                        },
-                        timeout: 30000
-                    });
+                    // 默认基准时间（当CPI调用失败时使用）- 根据物料组返回对应数据
+                    const baselineDefaults = {
+                        '0301001': { zavpht1: '7', zavpht2: '2', zavpht3: '10', zavpht4: '25', ztavph: '44' },
+                        '0303001': { zavpht1: '7', zavpht2: '2', zavpht3: '10', zavpht4: '10', ztavph: '29' },
+                        '0101001': { zavpht1: '7', zavpht2: '2', zavpht3: '10', zavpht4: '10', ztavph: '29' }
+                    };
+                    const defaultValues = baselineDefaults[matkl] || baselineDefaults['0301001'];
+                    
+                    let baselineTime = {
+                        werks: werks,
+                        matkl: matkl,
+                        ...defaultValues,
+                        zyem: '202511'
+                    };
 
-                    const baselineTime = baselineResponse.data.Zi_MM_AVPHT.Zi_MM_AVPHTType;
-                    console.log(`  ✓ 基准时间获取成功`);
+                    try {
+                        // 使用 POST 方法调用 AVPHT CPI（与PowerShell测试一致）
+                        // 首先获取 OAuth Token
+                        const tokenUrl = 'https://isuite-eu-prem-01.authentication.eu10.hana.ondemand.com/oauth/token';
+                        const clientId = 'sb-8fa18f5e-a0bc-4dfd-8d9e-0db94f224631!b517022|it-rt-isuite-eu-prem-01!b410603';
+                        const clientSecret = '7e079c33-b35d-42bf-bc76-38cbbb038f78$KOEvWQ6c6kqNVkQs--tZPeYlPZHFKaSDXfVg184otL0=';
 
-                    // 2.2 调用 AI Core 进行分析
+                        const tokenResponse = await axios({
+                            method: 'post',
+                            url: tokenUrl,
+                            headers: {
+                                'Authorization': `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
+                                'Content-Type': 'application/x-www-form-urlencoded'
+                            },
+                            data: 'grant_type=client_credentials',
+                            timeout: 60000
+                        });
+
+                        const accessToken = tokenResponse.data.access_token;
+
+                        const baselineResponse = await axios({
+                            method: 'post',
+                            url: 'https://isuite-eu-prem-01.it-cpi026-rt.cfapps.eu10-002.hana.ondemand.com/http/case1/AVPHT',
+                            headers: {
+                                'Authorization': `Bearer ${accessToken}`,
+                                'Content-Type': 'application/json'
+                            },
+                            data: {
+                                matkl: matkl,
+                                werks: werks,
+                                zyem: '202511'
+                            },
+                            timeout: 60000
+                        });
+
+                        if (baselineResponse.data) {
+                            // 直接使用返回的数据（可能是对象格式）
+                            baselineTime = baselineResponse.data;
+                            console.log(`  ✓ 基准时间获取成功:`, JSON.stringify(baselineTime));
+                        }
+                    } catch (cpiError) {
+                        console.warn(`  ⚠ AVPHT CPI调用失败: ${cpiError.message}`);
+                        console.warn(`  → 使用默认基准时间继续分析`);
+                    }
+
+                    // 调用 AI Core 进行分析
                     console.log(`  → 调用 AI Core 进行分析...`);
                     const aiResult = await analyzeWithAICore(documentInfo, baselineTime);
                     console.log(`  ✓ AI 分析完成，返回结果:`, JSON.stringify(aiResult));
 
-                    // 2.3 更新数据库记录 - 直接使用AI返回的颜色值，不做映射
+                    // 2.3 根据 AI 分析结果映射优先级
+                    let priorityCode = '3_low'; // 默认低优先级
+                    if (aiResult.overall.color === 'red') {
+                        priorityCode = '1_high'; // 红色 -> 高优先级
+                    } else if (aiResult.overall.color === 'yellow') {
+                        priorityCode = '2_medium'; // 黄色 -> 中优先级
+                    } else if (aiResult.overall.color === 'green') {
+                        priorityCode = '3_low'; // 绿色 -> 低优先级
+                    }
+                    console.log(`  → 映射优先级: ${aiResult.overall.color} -> ${priorityCode}`);
+
+                    // 2.4 更新数据库记录
                     await UPDATE(PurchaseRequests)
                         .set({
                             aiAnalysisResult: JSON.stringify(aiResult),
-                            overallColor: aiResult.overall.color,  // 直接使用：red/yellow/green
+                            overallColor: aiResult.overall.color,  // red/yellow/green
                             overallExplanation: aiResult.overall.Explanation,
-                            stage1Color: aiResult['each stage situation'].stage1,  // 直接使用：red/green
-                            stage2Color: aiResult['each stage situation'].stage2,  // 直接使用：red/green
-                            stage3Color: aiResult['each stage situation'].stage3,  // 直接使用：red/green
-                            stage4Color: aiResult['each stage situation'].stage4   // 直接使用：red/green
+                            priority_code: priorityCode,  // 根据 AI 分析结果更新优先级
+                            stage1Color: aiResult['each stage situation'].stage1,  // red/green
+                            stage2Color: aiResult['each stage situation'].stage2,  // red/green
+                            stage3Color: aiResult['each stage situation'].stage3,  // red/green
+                            stage4Color: aiResult['each stage situation'].stage4   // red/green
                         })
                         .where({ ID: record.ID });
                     
@@ -467,6 +508,12 @@ module.exports = cds.service.impl(async function (srv) {
                         result: aiResult
                     });
 
+
+
+
+
+
+                    
                 } catch (error) {
                     console.error(`  ✗ 单据 ${record.identifier} 分析失败:`, error.message);
                     // 即使失败也标记为已处理，避免重复尝试

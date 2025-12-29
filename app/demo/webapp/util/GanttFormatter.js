@@ -400,6 +400,109 @@ sap.ui.define([
 				console.warn('Error calculating duration color:', error);
 				return '#19A979'; // 默认绿色
 			}
+		},
+
+		/**
+		 * Get task color from AI analysis (stage colors from parent)
+		 * Maps timeline step (by id suffix) to corresponding stage color
+		 * @param {string} id - Timeline item id (format: identifier_project_stepIdx)
+		 * @param {string} stage1Color - Stage 1 color from parent (red/yellow/green)
+		 * @param {string} stage2Color - Stage 2 color from parent
+		 * @param {string} stage3Color - Stage 3 color from parent
+		 * @param {string} stage4Color - Stage 4 color from parent
+		 * @param {string} startTime - Start time (fallback for duration calculation)
+		 * @param {string} endTime - End time (fallback for duration calculation)
+		 * @returns {string} Color code
+		 */
+		getAITaskColor: function (id, stage1Color, stage2Color, stage3Color, stage4Color, startTime, endTime) {
+			// Color mapping from AI values to hex
+			var colorMap = {
+				'red': '#E15361',
+				'yellow': '#FE8C09',
+				'green': '#39AC4C',
+				'gray': '#B0B0B0'
+			};
+
+			// Extract step index from id (last character after last underscore)
+			var stepIdx = 0;
+			if (id && typeof id === 'string') {
+				var parts = id.split('_');
+				if (parts.length > 0) {
+					var lastPart = parts[parts.length - 1];
+					stepIdx = parseInt(lastPart, 10);
+				}
+			}
+
+			// Map step to stage color
+			// Steps 1-2 map to stage1 (采购申请提交/审批)
+			// Step 3 maps to stage2 (采购订单创建)
+			// Step 4 maps to stage3 (采购订单审批)
+			// Step 5 maps to stage4 (采购订单收货)
+			var stageColor = null;
+			if (stepIdx === 1 || stepIdx === 2) {
+				stageColor = stage1Color;
+			} else if (stepIdx === 3) {
+				stageColor = stage2Color;
+			} else if (stepIdx === 4) {
+				stageColor = stage3Color;
+			} else if (stepIdx === 5) {
+				stageColor = stage4Color;
+			}
+
+			// If AI color is available, use it
+			if (stageColor && colorMap[stageColor]) {
+				return colorMap[stageColor];
+			}
+
+			// Fallback to duration-based color
+			return this.getTaskColor(startTime, endTime);
+		},
+
+		/**
+		 * Get duration state from AI analysis (for row highlight)
+		 * @param {string} id - Timeline item id
+		 * @param {string} stage1Color - Stage 1 color from parent
+		 * @param {string} stage2Color - Stage 2 color from parent
+		 * @param {string} stage3Color - Stage 3 color from parent
+		 * @param {string} stage4Color - Stage 4 color from parent
+		 * @param {string} startTime - Fallback start time
+		 * @param {string} endTime - Fallback end time
+		 * @returns {string} State: Error, Warning, Success, or None
+		 */
+		getAIDurationState: function (id, stage1Color, stage2Color, stage3Color, stage4Color, startTime, endTime) {
+			// Extract step index from id
+			var stepIdx = 0;
+			if (id && typeof id === 'string') {
+				var parts = id.split('_');
+				if (parts.length > 0) {
+					var lastPart = parts[parts.length - 1];
+					stepIdx = parseInt(lastPart, 10);
+				}
+			}
+
+			// Map step to stage color
+			var stageColor = null;
+			if (stepIdx === 1 || stepIdx === 2) {
+				stageColor = stage1Color;
+			} else if (stepIdx === 3) {
+				stageColor = stage2Color;
+			} else if (stepIdx === 4) {
+				stageColor = stage3Color;
+			} else if (stepIdx === 5) {
+				stageColor = stage4Color;
+			}
+
+			// Map color to state
+			if (stageColor === 'red') {
+				return 'Error';
+			} else if (stageColor === 'yellow') {
+				return 'Warning';
+			} else if (stageColor === 'green') {
+				return 'Success';
+			}
+
+			// Fallback to duration-based state
+			return this.getDurationState(startTime, endTime);
 		}
 	};
 });

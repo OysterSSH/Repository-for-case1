@@ -76,8 +76,17 @@ sap.ui.define([
             var oUIModel = this.getView().getModel("ui");
             var oButton = this.getView().byId("generateBtn");
 
-            // The full text to display
-            var sFullText = "经系统监测，一项严重紧急优先级的采购业务（采购申请号1100000119，已于2025.07.15转为采购订单4510000181，涉及物料10000044主料-高碳钢线材15000KG，金额105,000元）总执行时长已累计150天，目前因采购订单审批环节停滞，导致优先级业务未能获得相应流程保障。此延误已造成业务超期与物料交付严重滞后，直接影响到零售端核心物料供应。建议立即向审批负责人Hugo, Li发送催办邮件，要求其于3个工作日内完成审批，并同步协调供应商提前备货，以最大限度减少因审批延误造成的备货时间损失。";
+            // 获取当前绑定的采购请求数据
+            var oContext = this.getView().getBindingContext();
+            if (!oContext) {
+                MessageToast.show("无法获取当前数据");
+                return;
+            }
+
+            var oData = oContext.getObject();
+            
+            // 动态生成AI建议文本
+            var sFullText = this._generateAISuggestionText(oData);
 
             var iIndex = 0;
             var iTypingSpeed = 50; // milliseconds per character
@@ -97,16 +106,112 @@ sap.ui.define([
         },
 
         /**
+         * 根据采购请求数据生成AI建议文本
+         * @private
+         */
+        _generateAISuggestionText: function(oData) {
+            // 获取数据字段
+            var sRequestId = oData.identifier || "未知";
+            var sPurchaseOrder = oData.purchaseOrder || "";
+            var sMaterial = oData.material || "未指定物料";
+            var sShortText = oData.shortText || "";
+            var sQuantity = oData.purchaseQuantity || 0;
+            var sUnit = oData.orderUnit ? oData.orderUnit.code : "";
+            var sTotalValue = oData.totalValue ? oData.totalValue.toLocaleString('zh-CN') : "";
+            var sCurrency = oData.currency ? oData.currency.code : "";
+            var sPriority = (oData.priority && oData.priority.name) ? oData.priority.name : "一般";
+            var sRequestStatus = (oData.requestStatus && oData.requestStatus.name) ? oData.requestStatus.name : "未知";
+            
+            // 格式化日期
+            var formatDate = function(date) {
+                if (!date) return "";
+                var d = new Date(date);
+                return d.getFullYear() + "." + 
+                       String(d.getMonth() + 1).padStart(2, '0') + "." + 
+                       String(d.getDate()).padStart(2, '0');
+            };
+            
+            var sRequestDate = formatDate(oData.requestDate);
+            var sOrderDate = formatDate(oData.orderDate);
+            var sDeliveryDate = formatDate(oData.deliveryDate);
+            
+            // 计算延期天数
+            var calculateDelayDays = function() {
+                if (!oData.requestDate) return 0;
+                var today = new Date();
+                var requestDate = new Date(oData.requestDate);
+                return Math.floor((today - requestDate) / (1000 * 60 * 60 * 24));
+            };
+            
+            var iDelayDays = calculateDelayDays();
+            
+            // 查找当前停滞的环节
+            var sCurrentStuckStep = "采购订单审批";
+            var sContactPerson = "相关负责人";
+            
+            if (oData.purchaseFlow && oData.purchaseFlow.length > 0) {
+                for (var i = 0; i < oData.purchaseFlow.length; i++) {
+                    if (oData.purchaseFlow[i].stepStatus === "进行中" || 
+                        oData.purchaseFlow[i].stepStatus === "In Progress") {
+                        sCurrentStuckStep = oData.purchaseFlow[i].processStep;
+                        break;
+                    }
+                }
+            }
+            
+            // 获取联系人信息
+            if (oData.contactPerson && oData.contactPerson.fullName) {
+                sContactPerson = oData.contactPerson.fullName;
+            }
+            
+            // 生成建议文本
+            var sText = "经系统监测，一项" + sPriority + "优先级的采购业务";
+            sText += "（采购申请号" + sRequestId;
+            
+            if (sPurchaseOrder) {
+                sText += "，已于" + (sOrderDate || "近期") + "转为采购订单" + sPurchaseOrder;
+            }
+            
+            sText += "，涉及物料" + sMaterial;
+            if (sShortText) {
+                sText += sShortText;
+            }
+            if (sQuantity > 0) {
+                sText += sQuantity + sUnit;
+            }
+            
+            if (sTotalValue) {
+                sText += "，金额" + sTotalValue + sCurrency;
+            }
+            
+            sText += "）总执行时长已累计" + iDelayDays + "天，";
+            sText += "目前因" + sCurrentStuckStep + "环节停滞，";
+            sText += "导致优先级业务未能获得相应流程保障。";
+            sText += "此延误已造成业务超期与物料交付严重滞后，直接影响到零售端核心物料供应。";
+            sText += "建议立即向审批负责人" + sContactPerson + "发送催办邮件，";
+            sText += "要求其于3个工作日内完成审批，";
+            sText += "并同步协调供应商提前备货，以最大限度减少因审批延误造成的备货时间损失。";
+            
+            return sText;
+        },
+
+        /**
          * 邮件字段打字动画，依次填充收件人、抄送人、主题、内容
          */
         _startEmailFieldsTypingAnimation: function () {
             var oUIModel = this.getView().getModel("ui");
             var oButton = this.getView().byId("generateBtn");
+            
+            // 获取当前数据生成邮件内容
+            var oContext = this.getView().getBindingContext();
+            var oData = oContext ? oContext.getObject() : {};
+            var oEmailData = this._generateEmailData(oData);
+            
             var aFields = [
-                { path: "/email/recipients", value: "hugo.li01@sap.com" },
-                { path: "/email/cc", value: "" },
-                { path: "/email/subject", value: "采购订单预警信息更新 2025.11.01" },
-                { path: "/email/content", value: "您好！现有严重紧急优先级采购业务需您优先处理，关键信息如下：\n\n\t1.采购订单号：4510000181（原申请号 1100000119）；\n\t2.涉及物料：10000044 主料 - 高碳钢线材（15000KG）。\n\n恳请您于3 个工作日内完成该订单审批，保障流程推进。\n感谢配合！" }
+                { path: "/email/recipients", value: oEmailData.recipients },
+                { path: "/email/cc", value: oEmailData.cc },
+                { path: "/email/subject", value: oEmailData.subject },
+                { path: "/email/content", value: oEmailData.content }
             ];
             var i = 0;
             var typeField = function() {
@@ -134,6 +239,56 @@ sap.ui.define([
                 }, 30);
             };
             typeField();
+        },
+
+        /**
+         * 根据采购请求数据生成邮件内容
+         * @private
+         */
+        _generateEmailData: function(oData) {
+            var sRequestId = oData.identifier || "未知";
+            var sPurchaseOrder = oData.purchaseOrder || "未指定";
+            var sMaterial = oData.material || "未指定物料";
+            var sShortText = oData.shortText || "";
+            var sQuantity = oData.purchaseQuantity || 0;
+            var sUnit = oData.orderUnit ? oData.orderUnit.code : "";
+            var sPriority = (oData.priority && oData.priority.name) ? oData.priority.name : "一般";
+            
+            // 获取联系人邮箱
+            var sRecipientEmail = "procurement@sap.com"; // 默认值
+            if (oData.contactPerson && oData.contactPerson.emailAddress) {
+                sRecipientEmail = oData.contactPerson.emailAddress;
+            }
+            
+            // 获取当前日期
+            var today = new Date();
+            var sToday = today.getFullYear() + "." + 
+                        String(today.getMonth() + 1).padStart(2, '0') + "." + 
+                        String(today.getDate()).padStart(2, '0');
+            
+            // 生成邮件主题
+            var sSubject = "采购订单预警信息更新 " + sToday;
+            
+            // 生成邮件内容
+            var sContent = "您好！现有" + sPriority + "优先级采购业务需您优先处理，关键信息如下：\n\n";
+            sContent += "\t1. 采购订单号：" + sPurchaseOrder + "（原申请号 " + sRequestId + "）；\n";
+            sContent += "\t2. 涉及物料：" + sMaterial;
+            if (sShortText) {
+                sContent += " " + sShortText;
+            }
+            if (sQuantity > 0) {
+                sContent += "（" + sQuantity + sUnit + "）";
+            }
+            sContent += "。\n\n";
+            sContent += "恳请您于3个工作日内完成该订单审批，保障流程推进。\n";
+            sContent += "感谢配合！";
+            
+            return {
+                recipients: sRecipientEmail,
+                cc: "",
+                subject: sSubject,
+                content: sContent
+            };
         },
 
         /**

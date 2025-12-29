@@ -36,7 +36,7 @@
 					rows="{
 						path: 'purchaseProcessTimeline',
 						parameters: {
-							$expand: 'purchaseRequest($expand=contactPerson)'
+							$expand: 'purchaseRequest($expand=contactPerson;$select=ID,stage1Color,stage2Color,stage3Color,stage4Color,overallColor,contactPerson_ID)'
 						},
 						sorter: {
 							path: 'startTime',
@@ -128,8 +128,8 @@
 						<gantt:GanttRowSettings
 							rowId="{id}"
 							highlight="{
-                                parts: ['startTime', 'endTime'],
-                                formatter: 'handler.getDurationState'
+                                parts: ['id', 'purchaseRequest/stage1Color', 'purchaseRequest/stage2Color', 'purchaseRequest/stage3Color', 'purchaseRequest/stage4Color', 'startTime', 'endTime'],
+                                formatter: 'handler.getAIDurationState'
                             }">
 							
 							<!-- Background layer: Gray background for delayed tasks -->
@@ -164,8 +164,8 @@
 									time="{path: 'startTime', formatter: 'handler.fnTimeConverter'}"
 									endTime="{path: 'endTime', formatter: 'handler.fnTimeConverter'}"
 									fill="{
-										parts: ['startTime', 'endTime'],
-										formatter: 'handler.getTaskColor'
+										parts: ['id', 'purchaseRequest/stage1Color', 'purchaseRequest/stage2Color', 'purchaseRequest/stage3Color', 'purchaseRequest/stage4Color', 'startTime', 'endTime'],
+										formatter: 'handler.getAITaskColor'
 									}"
 									strokeWidth="0"
 									height="32"

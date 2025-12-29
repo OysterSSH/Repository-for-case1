@@ -185,7 +185,7 @@
                     <table:Column width="8%" sortProperty="requestDate" filterProperty="requestDate" hAlign="Center">
                         <Label text="{i18n>requestDate}"/>
                         <table:template>
-                            <Text text="{path: 'requestDate', formatter: '.formatter.formatDate'}" textAlign="Center"/>
+                            <Text text="{requestDate}" textAlign="Center"/>
                         </table:template>
                     </table:Column>
                     
@@ -268,7 +268,7 @@
                     <table:Column width="8%" sortProperty="deliveryDate" hAlign="Center">
                         <Label text="{i18n>deliveryDate}"/>
                         <table:template>
-                            <Text text="{path: 'deliveryDate', formatter: '.formatter.formatDate'}" textAlign="Center"/>
+                            <Text text="{deliveryDate}" textAlign="Center"/>
                         </table:template>
                     </table:Column>
                     

@@ -25,29 +25,13 @@ sap.ui.define([
         },
 
         /**
-         * AI Button Press - Navigate to the full list page with dashboard and auto-trigger AI analysis
+         * AI Button Press - Navigate to List page and trigger analysis
          */
         onAiPress: function () {
-            try {
-                console.log("SimpleList: AI button pressed, setting auto-trigger flag");
-                MessageToast.show("正在跳转到AI分析页面...");
-                
-                // Store the flag in the component's data (most reliable approach)
-                var oComponent = this.getOwnerComponent();
-                if (!oComponent._customData) {
-                    oComponent._customData = {};
-                }
-                oComponent._customData.autoTriggerAI = true;
-                
-                console.log("SimpleList: Flag set, navigating to List page");
-                
-                // Navigate to the List page
-                var oRouter = this.getOwnerComponent().getRouter();
-                oRouter.navTo("RouteList");
-            } catch (e) {
-                console.error("SimpleList: Error in onAiPress:", e);
-                MessageToast.show("导航失败: " + e.message);
-            }
+            // Navigate to List view immediately with query parameter to trigger analysis
+            this.getOwnerComponent().getRouter().navTo("RouteList", {}, {
+                startAnalysis: "true"  // Query parameter to trigger analysis
+            });
         },
 
         /**

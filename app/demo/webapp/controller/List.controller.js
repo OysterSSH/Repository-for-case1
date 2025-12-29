@@ -91,10 +91,39 @@ sap.ui.define([
 
             // Flag to track if AI analysis should auto-trigger
             this._bAutoTriggerAI = false;
+            this._aiAnalysisTriggered = false;  // Track if we've already triggered once
 
             // Attach to route matched event to trigger AI analysis automatically
             var oRouter = this.getOwnerComponent().getRouter();
             oRouter.getRoute("RouteList").attachPatternMatched(this._onRouteMatched, this);
+        },
+
+        /**
+         * Called after the view has been rendered
+         */
+        onAfterRendering: function() {
+            var that = this;
+            
+            // Check URL for startAnalysis parameter
+            var oRouter = this.getOwnerComponent().getRouter();
+            var oHashChanger = sap.ui.core.routing.HashChanger.getInstance();
+            var sHash = oHashChanger.getHash();
+            console.log("List page: onAfterRendering - current hash:", sHash);
+            
+            // Check if hash contains startAnalysis parameter
+            var bShouldStartAnalysis = sHash && sHash.indexOf("startAnalysis=true") !== -1;
+            console.log("List page: bShouldStartAnalysis =", bShouldStartAnalysis, ", _aiAnalysisTriggered =", this._aiAnalysisTriggered);
+            
+            if (bShouldStartAnalysis && !this._aiAnalysisTriggered) {
+                this._aiAnalysisTriggered = true;
+                console.log("List page: Auto-triggering AI analysis from onAfterRendering");
+                
+                // Wait for data to load
+                setTimeout(function() {
+                    console.log("List page: Executing onAiPress()");
+                    that.onAiPress();
+                }, 1000);
+            }
         },
 
         /**
@@ -105,14 +134,25 @@ sap.ui.define([
         _onRouteMatched: function (oEvent) {
             var that = this;
             
-            // Always trigger AI analysis automatically when navigating to this page
-            console.log("List page: Route matched - will auto-trigger AI analysis");
+            console.log("List page: _onRouteMatched called");
             
-            // Delay to ensure the page is fully rendered and data is loaded
-            setTimeout(function() {
-                console.log("List page: Auto-executing onAiPress()");
-                that.onAiPress();
-            }, 500);
+            // Check if we should auto-trigger AI analysis (e.g., coming from SimpleList)
+            var oArgs = oEvent.getParameter("arguments");
+            console.log("List page: Route arguments:", oArgs);
+            
+            var bStartAnalysis = oArgs && oArgs["?query"] && oArgs["?query"].startAnalysis === "true";
+            console.log("List page: bStartAnalysis =", bStartAnalysis, ", _bAutoTriggerAI =", this._bAutoTriggerAI);
+            
+            if (bStartAnalysis || this._bAutoTriggerAI) {
+                console.log("List page: Route matched - will auto-trigger AI analysis");
+                this._bAutoTriggerAI = false; // Reset flag
+                
+                // Delay to ensure the page is fully rendered and data is loaded
+                setTimeout(function() {
+                    console.log("List page: Auto-executing onAiPress()");
+                    that.onAiPress();
+                }, 800);
+            }
         },
 
         /**
@@ -156,95 +196,86 @@ sap.ui.define([
         },
         onAiPress: function () {
             // Call backend performAIAnalysis action
-            try {
-                var that = this;
+            var that = this;
 
-                // create BusyDialog lazily
-                if (!this._oBusyDialog) {
-                    this._oBusyDialog = new BusyDialog({
-                        title: "Joule",
-                        text: "Joule正在分析订单情况及状态..."
-                    });
-                }
+            console.log("List page: onAiPress triggered");
 
-                this._oBusyDialog.open();
+            // create BusyDialog lazily
+            if (!this._oBusyDialog) {
+                this._oBusyDialog = new BusyDialog({
+                    title: "Joule",
+                    text: "Joule正在分析订单情况及状态..."
+                });
+            }
 
-                // Call backend action
-                var oModel = this.getView().getModel();
-                var sServiceUrl = oModel.sServiceUrl;
+            this._oBusyDialog.open();
+
+            // Call backend action using OData V4 binding
+            var oModel = this.getView().getModel();
+            var oBinding = oModel.bindContext("/performAIAnalysis(...)");
+            
+            oBinding.execute().then(function() {
+                console.log("AI Analysis completed successfully");
+                var oResult = oBinding.getBoundContext().getObject();
+                console.log("AI Analysis result:", oResult);
                 
-                // Perform AI Analysis
-                $.ajax({
-                    url: sServiceUrl + "/performAIAnalysis()",
-                    type: "POST",
-                    contentType: "application/json",
-                    success: function(oData) {
-                        console.log("AI Analysis completed successfully:", oData);
+                // Refresh the model to get updated data with AI analysis results
+                oModel.refresh();
+                
+                setTimeout(function() {
+                    try {
+                        var oTable = that.byId("purchaseRequestsTable");
                         
-                        // Refresh the model to get updated data with AI analysis results
-                        oModel.refresh();
+                        // Mark AI analysis as completed
+                        that._aiAnalysisCompleted = true;
                         
+                        // Update statistics
+                        try { 
+                            that._updateStatisticsFromTable(); 
+                            console.log("Statistics updated after AI analysis");
+                        } catch (e) { 
+                            console.error("_updateStatisticsFromTable error:", e); 
+                        }
+                        
+                        // Enable priority colors
+                        try { 
+                            if (oTable && oTable.addStyleClass) {
+                                oTable.addStyleClass("colors-enabled");
+                                console.log("Priority colors enabled after AI analysis");
+                            }
+                            var oViewModel = that.getView().getModel("ui");
+                            if (oViewModel) {
+                                oViewModel.setProperty("/highlightsEnabled", true);
+                                oViewModel.setProperty("/aiAnalysisCompleted", true);
+                                console.log("Row highlights enabled");
+                            }
+                        } catch(e) {
+                            console.error("Error enabling colors:", e);
+                        }
+                        
+                        // Sort table
                         setTimeout(function() {
                             try {
-                                var oTable = that.byId("purchaseRequestsTable");
-                                
-                                // Mark AI analysis as completed
-                                that._aiAnalysisCompleted = true;
-                                
-                                // Update statistics
-                                try { 
-                                    that._updateStatisticsFromTable(); 
-                                    console.log("Statistics updated after AI analysis");
-                                } catch (e) { 
-                                    console.error("_updateStatisticsFromTable error:", e); 
-                                }
-                                
-                                // Enable priority colors
-                                try { 
-                                    if (oTable && oTable.addStyleClass) {
-                                        oTable.addStyleClass("colors-enabled");
-                                        console.log("Priority colors enabled after AI analysis");
-                                    }
-                                    var oViewModel = that.getView().getModel("ui");
-                                    if (oViewModel) {
-                                        oViewModel.setProperty("/highlightsEnabled", true);
-                                        oViewModel.setProperty("/aiAnalysisCompleted", true);
-                                        console.log("Row highlights enabled");
-                                    }
-                                } catch(e) {
-                                    console.error("Error enabling colors:", e);
-                                }
-                                
-                                // Sort table
-                                setTimeout(function() {
-                                    try {
-                                        that._sortTableByPriority();
-                                        console.log("Table sorted by priority");
-                                    } catch (e) {
-                                        console.error("Error sorting table:", e);
-                                    }
-                                }, 500);
-
-                                MessageToast.show("Joule 分析完成，已更新订单状态并按优先级排序");
+                                that._sortTableByPriority();
+                                console.log("Table sorted by priority");
                             } catch (e) {
-                                console.error("Error during UI update:", e);
-                                MessageToast.show("更新界面时出错，请查看控制台");
-                            } finally {
-                                try { that._oBusyDialog.close(); } catch(e){}
+                                console.error("Error sorting table:", e);
                             }
-                        }, 1000);
-                    },
-                    error: function(oError) {
-                        console.error("AI Analysis failed:", oError);
-                        MessageToast.show("AI分析失败: " + (oError.responseJSON && oError.responseJSON.error && oError.responseJSON.error.message || "未知错误"));
+                        }, 500);
+
+                        MessageToast.show("Joule 分析完成，已更新订单状态并按优先级排序");
+                    } catch (e) {
+                        console.error("Error during UI update:", e);
+                        MessageToast.show("更新界面时出错，请查看控制台");
+                    } finally {
                         try { that._oBusyDialog.close(); } catch(e){}
                     }
-                });
-            } catch (e) {
-                console.error("Error during AI analysis:", e);
-                MessageToast.show("AI分析时出错，请查看控制台");
-                try { if (this._oBusyDialog) this._oBusyDialog.close(); } catch(e){}
-            }
+                }, 1000);
+            }).catch(function(oError) {
+                console.error("AI Analysis failed:", oError);
+                MessageToast.show("AI分析失败: " + (oError.message || "未知错误"));
+                try { that._oBusyDialog.close(); } catch(e){}
+            });
         },
 
         /**

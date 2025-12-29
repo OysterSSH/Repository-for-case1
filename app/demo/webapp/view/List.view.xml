@@ -311,10 +311,16 @@
                         <Title text="采购单据" level="H4"/>
                         <ToolbarSpacer/>
                         <Button 
+                            text="AI 分析" 
+                            icon="sap-icon://da"
+                            press=".onAiPress"
+                            type="Emphasized"
+                            tooltip="开始AI智能分析"/>
+                        <Button 
                             text="创建" 
                             icon="sap-icon://create"
                             press=".onCreatePress"
-                            type="Emphasized"/>
+                            type="Default"/>
                         <Button 
                             text="编辑" 
                             icon="sap-icon://edit"
@@ -360,7 +366,7 @@
                     <table:Column width="6%" sortProperty="requestDate" filterProperty="requestDate" hAlign="Center">
                         <Label text="{i18n>requestDate}"/>
                         <table:template>
-                            <Text text="{path: 'requestDate', formatter: '.formatter.formatDate'}" textAlign="Center"/>
+                            <Text text="{requestDate}" textAlign="Center"/>
                         </table:template>
                     </table:Column>
                     
@@ -443,7 +449,7 @@
                     <table:Column width="8%" sortProperty="deliveryDate" hAlign="Center">
                         <Label text="{i18n>deliveryDate}"/>
                         <table:template>
-                            <Text text="{path: 'deliveryDate', formatter: '.formatter.formatDate'}" textAlign="Center"/>
+                            <Text text="{deliveryDate}" textAlign="Center"/>
                         </table:template>
                     </table:Column>
                     
