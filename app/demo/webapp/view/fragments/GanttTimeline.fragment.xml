@@ -39,7 +39,7 @@
 							$expand: 'purchaseRequest($expand=contactPerson;$select=ID,stage1Color,stage2Color,stage3Color,stage4Color,overallColor,contactPerson_ID)'
 						},
 						sorter: {
-							path: 'startTime',
+							path: 'id',
 							descending: false
 						}
 					}"
@@ -51,17 +51,19 @@
 					
 					<table:columns>
 						<!-- Responsible Person -->
-						<table:Column width="auto" minWidth="120">
-							<Label text="Responsible" design="Bold"/>
+						<table:Column width="auto" minWidth="180">
+							<Label text="负责人" design="Bold"/>
 							<table:template>
 								<HBox alignItems="Center">
 									<core:Icon
 										src="sap-icon://customer"
 										color="#0070F2"
 										class="sapUiTinyMarginEnd"/>
-									<Link 
-										text="{purchaseRequest/contactPerson/fullName}" 
-										press="onContactPersonPress"
+									<Text 
+										text="{
+											path: 'id',
+											formatter: 'handler.getResponsiblePerson'
+										}"
 										wrapping="false"/>
 								</HBox>
 							</table:template>
@@ -69,7 +71,7 @@
 						
 						<!-- Process Step -->
 						<table:Column width="auto" minWidth="140">
-							<Label text="Step" design="Bold"/>
+							<Label text="步骤" design="Bold"/>
 							<table:template>
 								<VBox>
 									<Text text="{text}" wrapping="false"/>
@@ -79,33 +81,27 @@
 						
 						<!-- Start Date -->
 						<table:Column width="auto" sortProperty="startTime" minWidth="110">
-							<Label text="Start Date" design="Bold"/>
+							<Label text="开始日期" design="Bold"/>
 							<table:template>
 								<VBox>
-									<Text text="{
-										path: 'startTime',
-										formatter: 'handler.formatDate'
-									}"/>
-								</VBox>
-							</table:template>
-						</table:Column>
-						
-						<!-- End Date -->
-						<table:Column width="auto" sortProperty="endTime" minWidth="110">
-							<Label text="End Date" design="Bold"/>
-							<table:template>
-								<VBox>
-									<Text text="{
-										path: 'endTime',
-										formatter: 'handler.formatDate'
-									}"/>
-								</VBox>
-							</table:template>
-						</table:Column>
-						
-						<!-- Duration -->
+								<Text text="{path: 'startTime', formatter: '.formatDate'}" wrapping="false"/>
+							</VBox>
+						</table:template>
+					</table:Column>
+					
+					<!-- End Date -->
+					<table:Column width="auto" sortProperty="endTime" minWidth="110">
+						<Label text="结束日期" design="Bold"/>
+						<table:template>
+							<VBox>
+								<Text text="{path: 'endTime', formatter: '.formatDate'}" wrapping="false"/>
+							</VBox>
+						</table:template>
+					</table:Column>
+					
+					<!-- Duration -->
 						<table:Column width="auto" minWidth="120">
-							<Label text="Duration" design="Bold"/>
+							<Label text="时长" design="Bold"/>
 							<table:template>
 								<VBox>
 									<HBox alignItems="Center">
@@ -134,52 +130,72 @@
 						<gantt:GanttRowSettings
 							rowId="{id}"
 							highlight="{
-                                parts: ['id', 'purchaseRequest/stage1Color', 'purchaseRequest/stage2Color', 'purchaseRequest/stage3Color', 'purchaseRequest/stage4Color', 'startTime', 'endTime'],
+                                parts: ['id', 'purchaseRequest/stage1Color', 'purchaseRequest/stage2Color', 'purchaseRequest/stage3Color', 'purchaseRequest/stage4Color', 'purchaseRequest/overallColor', 'startTime', 'endTime'],
                                 formatter: 'handler.getAIDurationState'
                             }">
 							
-							<!-- Background layer: Gray baseline for AVPHT reference -->
+							<!-- Layer 1: Baseline gray bar (底层最大) -->
 							<gantt:shapes1>
-								<!-- Gray baseline bar showing AVPHT expected duration -->
+								<!-- Gray baseline bar from AVPHT - uses baselineDays from data -->
 								<gantt:BaseRectangle
-									visible="{path: 'type', formatter: 'handler.isBaseline'}"
+									visible="{path: 'baselineDays', formatter: 'handler.hasBaselineDays'}"
 									shapeId="{id}_baseline"
 									time="{path: 'startTime', formatter: 'handler.fnTimeConverter'}"
-									endTime="{path: 'endTime', formatter: 'handler.fnTimeConverter'}"
-									fill="#CCCCCC"
-									stroke="#999999"
-									strokeWidth="1"
-									height="20"
+									endTime="{path: 'baselineEndTime', formatter: 'handler.fnTimeConverter'}"
+									fill="#D3D3D3"
+									strokeWidth="0"
+									height="34"
+									verticalOffset="4"
 									rx="0"
 									ry="0"
 									selectable="false"
-									hoverable="true"
+									hoverable="false"
 									showTitle="false"/>
 							</gantt:shapes1>
 							
-							<!-- Main task layer -->
+							<!-- Layer 2: White cover bar (遮住多余的灰色) -->
 							<gantt:shapes2>
-								<!-- Task: Rectangle without rounded corners -->
+								<!-- White bar covering gray after baseline ends -->
+								<gantt:BaseRectangle
+									visible="{path: 'baselineDays', formatter: 'handler.hasBaselineDays'}"
+									shapeId="{id}_white_cover"
+									time="{path: 'baselineEndTime', formatter: 'handler.fnTimeConverter'}"
+									endTime="{path: 'endTime', formatter: 'handler.fnTimeConverter'}"
+									fill="#FFFFFF"
+									strokeWidth="0"
+									height="34"
+									verticalOffset="4"
+									rx="0"
+									ry="0"
+									selectable="false"
+									hoverable="false"
+									showTitle="false"/>
+							</gantt:shapes2>
+							
+							<!-- Layer 3: Colored task bar (最上层，覆盖灰色) -->
+							<gantt:shapes3>
+								<!-- Colored task bar -->
 								<gantt:BaseRectangle
 									visible="{path: 'type', formatter: 'handler.isTask'}"
 									shapeId="{id}"
 									time="{path: 'startTime', formatter: 'handler.fnTimeConverter'}"
 									endTime="{path: 'endTime', formatter: 'handler.fnTimeConverter'}"
 									fill="{
-										parts: ['id', 'purchaseRequest/stage1Color', 'purchaseRequest/stage2Color', 'purchaseRequest/stage3Color', 'purchaseRequest/stage4Color', 'startTime', 'endTime'],
+										parts: ['id', 'purchaseRequest/stage1Color', 'purchaseRequest/stage2Color', 'purchaseRequest/stage3Color', 'purchaseRequest/stage4Color', 'purchaseRequest/overallColor', 'startTime', 'endTime'],
 										formatter: 'handler.getAITaskColor'
 									}"
 									strokeWidth="0"
-									height="32"
+									height="18"
+									verticalOffset="7"
 									rx="0"
 									ry="0"
 									selectable="true"
 									hoverable="true"
 									showTitle="false"/>
-							</gantt:shapes2>
+							</gantt:shapes3>
 							
 							<!-- Time comparison layer: Show 15-day and 30-day reference lines -->
-							<gantt:shapes3>
+							<gantt:shapes4>
 								<!-- 15-day reference marker for tasks > 15 days -->
 								<gantt:BaseRectangle
 									visible="{path: 'type', formatter: 'handler.isTask'}"
@@ -221,7 +237,7 @@
 									height="2"
 									selectable="false"
 									hoverable="false"/>
-							</gantt:shapes3>
+							</gantt:shapes4>
 						</gantt:GanttRowSettings>
 					</table:rowSettingsTemplate>
 				</table:Table>

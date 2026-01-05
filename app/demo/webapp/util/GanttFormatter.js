@@ -5,8 +5,38 @@ sap.ui.define([
 
 	return {
 		/**
+		 * Get responsible person name based on step
+		 * @param {string} id - Timeline item id
+		 * @returns {string} Responsible person name
+		 */
+		getResponsiblePerson: function (id) {
+			if (!id) return "";
+			
+			// Extract step index from id
+			var stepIdx = 0;
+			if (typeof id === 'string') {
+				var parts = id.split('_');
+				if (parts.length > 0) {
+					var lastPart = parts[parts.length - 1];
+					stepIdx = parseInt(lastPart, 10);
+				}
+			}
+			
+			// Mock responsible persons for each step
+			var responsiblePersons = {
+				1: "Peng Cheng Wang",      // PR Submission
+				2: "Yita Liu",              // PR Approval
+				3: "Shenghao Sang",         // PO Creation
+				4: "Guanhao Xu",            // PO Approval
+				5: "Peng Cheng Wang"        // Goods Receipt
+			};
+			
+			return responsiblePersons[stepIdx] || "";
+		},
+
+		/**
 		 * Format date for display in table
-		 * @param {string} sTimestamp - ISO timestamp string
+		 * @param {string|Date} sTimestamp - ISO timestamp string or Date object
 		 * @returns {string} Formatted date string (YYYY-MM-DD)
 		 */
 		formatDate: function (sTimestamp) {
@@ -15,7 +45,24 @@ sap.ui.define([
 			}
 			
 			try {
-				var oDate = new Date(sTimestamp);
+				var oDate;
+				
+				// Handle Date object
+				if (sTimestamp instanceof Date) {
+					oDate = sTimestamp;
+				} 
+				// Handle string
+				else if (typeof sTimestamp === 'string') {
+					oDate = new Date(sTimestamp);
+				}
+				// Handle number (timestamp)
+				else if (typeof sTimestamp === 'number') {
+					oDate = new Date(sTimestamp);
+				}
+				else {
+					return "";
+				}
+				
 				if (isNaN(oDate.getTime())) {
 					return "";
 				}
@@ -47,6 +94,136 @@ sap.ui.define([
 		 */
 		isBaseline: function (type) {
 			return type === 'baseline';
+		},
+
+		/**
+		 * Check if baseline should be visible based on baselineDays
+		 * @param {number} baselineDays - Baseline days from AVPHT
+		 * @returns {boolean} True if baseline should be visible
+		 */
+		hasBaselineDays: function (baselineDays) {
+			return baselineDays && baselineDays > 0;
+		},
+
+		/**
+		 * Check if baseline should be visible based on step
+		 * @param {string} type - Task type
+		 * @param {string} id - Timeline item id
+		 * @returns {boolean} True if baseline should be visible
+		 */
+		hasBaseline: function (type, id) {
+			if (type !== 'task' || !id) return false;
+			
+			// Extract step index from id
+			var stepIdx = 0;
+			if (typeof id === 'string') {
+				var parts = id.split('_');
+				if (parts.length > 0) {
+					var lastPart = parts[parts.length - 1];
+					stepIdx = parseInt(lastPart, 10);
+				}
+			}
+			
+			// Steps 1-4 have baseline, step 5 (Goods Receipt) has 0 days
+			return stepIdx >= 1 && stepIdx <= 4;
+		},
+
+		/**
+		 * Calculate baseline end time with hardcoded AVPHT values
+		 * @param {string} id - Timeline item id (to determine step)
+		 * @param {string} startTime - Start time
+		 * @returns {Date} Baseline end time
+		 */
+		getBaselineEndTime: function (id, startTime) {
+			console.log("=== getBaselineEndTime called ===");
+			console.log("id:", id);
+			console.log("startTime:", startTime);
+			
+			if (!startTime || !id) {
+				console.log("Missing startTime or id, returning null");
+				return null;
+			}
+			
+			// Parse startTime directly
+			var start = new Date(startTime);
+			console.log("Parsed start date:", start);
+			
+			if (isNaN(start.getTime())) {
+				console.log("Invalid date, returning null");
+				return null;
+			}
+			
+			// Extract step index from id
+			var stepIdx = 0;
+			if (typeof id === 'string') {
+				var parts = id.split('_');
+				if (parts.length > 0) {
+					var lastPart = parts[parts.length - 1];
+					stepIdx = parseInt(lastPart, 10);
+				}
+			}
+			console.log("Step index:", stepIdx);
+			
+			// Hardcoded baseline days: [7, 2, 10, 25, 0]
+			var baselineDays = 0;
+			if (stepIdx === 1) {
+				baselineDays = 7;
+			} else if (stepIdx === 2) {
+				baselineDays = 2;
+			} else if (stepIdx === 3) {
+				baselineDays = 10;
+			} else if (stepIdx === 4) {
+				baselineDays = 25;
+			} else if (stepIdx === 5) {
+				baselineDays = 0;
+			}
+			console.log("Baseline days:", baselineDays);
+			
+			if (baselineDays === 0) {
+				console.log("No baseline days, returning start");
+				return start;
+			}
+			
+			var endDate = new Date(start.getTime());
+			endDate.setDate(endDate.getDate() + baselineDays);
+			console.log("Calculated end date:", endDate);
+			
+			return endDate;
+		},
+
+		/**
+		 * Check if remaining duration (after baseline) should be visible
+		 * @param {string} type - Task type
+		 * @param {number} baselineDays - Baseline days from AVPHT
+		 * @param {number} actualDays - Actual execution days
+		 * @returns {boolean} True if remaining duration should be visible
+		 */
+		hasRemainingDuration: function (type, baselineDays, actualDays) {
+			return type === 'task' && baselineDays > 0 && actualDays > baselineDays;
+		},
+
+		/**
+		 * Check if overflow (white bar) should be visible
+		 * Shows when actual days exceed baseline days
+		 * @param {string} type - Task type
+		 * @param {number} baselineDays - Baseline days from AVPHT
+		 * @param {number} actualDays - Actual execution days
+		 * @returns {boolean} True if overflow bar should be visible
+		 */
+		hasOverflow: function (type, baselineDays, actualDays) {
+			return type === 'task' && baselineDays && baselineDays > 0 && actualDays && actualDays > baselineDays;
+		},
+
+		/**
+		 * Get baseline bar color - returns gray if baselineDays > 0, transparent otherwise
+		 * @param {number} baselineDays - Baseline days from AVPHT
+		 * @returns {string} Color hex code or transparent
+		 */
+		getBaselineColor: function (baselineDays) {
+			if (baselineDays && baselineDays > 0) {
+				return '#CCCCCC';
+			}
+			return 'transparent';
 		},
 
 		/**
@@ -450,7 +627,7 @@ sap.ui.define([
 		 * @param {string} endTime - End time (fallback for duration calculation)
 		 * @returns {string} Color code
 		 */
-		getAITaskColor: function (id, stage1Color, stage2Color, stage3Color, stage4Color, startTime, endTime) {
+		getAITaskColor: function (id, stage1Color, stage2Color, stage3Color, stage4Color, overallColor, startTime, endTime) {
 			// Color mapping from AI values to hex
 			var colorMap = {
 				'red': '#E15361',
@@ -469,20 +646,24 @@ sap.ui.define([
 				}
 			}
 
-			// Map step to stage color
-			// Steps 1-2 map to stage1 (采购申请提交/审批)
-			// Step 3 maps to stage2 (采购订单创建)
-			// Step 4 maps to stage3 (采购订单审批)
-			// Step 5 maps to stage4 (采购订单收货)
+			// Map step to stage color (一一对应)
+			// Step 1 → stage1 (PR Submission)
+			// Step 2 → stage2 (PR Approval)
+			// Step 3 → stage3 (PO Creation)
+			// Step 4 → stage4 (PO Approval)
+			// Step 5 → Goods Receipt (总时长，使用overallColor)
 			var stageColor = null;
-			if (stepIdx === 1 || stepIdx === 2) {
+			if (stepIdx === 1) {
 				stageColor = stage1Color;
-			} else if (stepIdx === 3) {
+			} else if (stepIdx === 2) {
 				stageColor = stage2Color;
-			} else if (stepIdx === 4) {
+			} else if (stepIdx === 3) {
 				stageColor = stage3Color;
-			} else if (stepIdx === 5) {
+			} else if (stepIdx === 4) {
 				stageColor = stage4Color;
+			} else if (stepIdx === 5) {
+				// Goods Receipt使用overallColor
+				stageColor = overallColor;
 			}
 
 			// If AI color is available, use it
@@ -501,11 +682,12 @@ sap.ui.define([
 		 * @param {string} stage2Color - Stage 2 color from parent
 		 * @param {string} stage3Color - Stage 3 color from parent
 		 * @param {string} stage4Color - Stage 4 color from parent
+		 * @param {string} overallColor - Overall color from parent
 		 * @param {string} startTime - Fallback start time
 		 * @param {string} endTime - Fallback end time
 		 * @returns {string} State: Error, Warning, Success, or None
 		 */
-		getAIDurationState: function (id, stage1Color, stage2Color, stage3Color, stage4Color, startTime, endTime) {
+		getAIDurationState: function (id, stage1Color, stage2Color, stage3Color, stage4Color, overallColor, startTime, endTime) {
 			// Extract step index from id
 			var stepIdx = 0;
 			if (id && typeof id === 'string') {
@@ -516,16 +698,19 @@ sap.ui.define([
 				}
 			}
 
-			// Map step to stage color
+			// Map step to stage color (一一对应)
 			var stageColor = null;
-			if (stepIdx === 1 || stepIdx === 2) {
+			if (stepIdx === 1) {
 				stageColor = stage1Color;
-			} else if (stepIdx === 3) {
+			} else if (stepIdx === 2) {
 				stageColor = stage2Color;
-			} else if (stepIdx === 4) {
+			} else if (stepIdx === 3) {
 				stageColor = stage3Color;
-			} else if (stepIdx === 5) {
+			} else if (stepIdx === 4) {
 				stageColor = stage4Color;
+			} else if (stepIdx === 5) {
+				// Goods Receipt使用overallColor
+				stageColor = overallColor;
 			}
 
 			// Map color to state

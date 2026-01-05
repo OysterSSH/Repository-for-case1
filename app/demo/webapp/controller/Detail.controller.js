@@ -15,6 +15,30 @@ sap.ui.define([
         
         // Gantt formatter function
         fnTimeConverter: GanttFormatter.fnTimeConverter,
+        
+        // Date formatter for table columns
+        fnFormatDate: function (sTimestamp) {
+            if (!sTimestamp) {
+                return "";
+            }
+            try {
+                var oDate = new Date(sTimestamp);
+                if (isNaN(oDate.getTime())) {
+                    return "";
+                }
+                var year = oDate.getFullYear();
+                var month = String(oDate.getMonth() + 1).padStart(2, '0');
+                var day = String(oDate.getDate()).padStart(2, '0');
+                return year + "-" + month + "-" + day;
+            } catch (error) {
+                return "";
+            }
+        },
+
+        // Alias for fnFormatDate
+        formatDate: function (sTimestamp) {
+            return this.fnFormatDate(sTimestamp);
+        },
 
         onInit: function () {
             // Create UI model for controlling edit mode

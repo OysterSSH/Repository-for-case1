@@ -27,6 +27,7 @@ module.exports = cds.service.impl(async function (srv) {
     // ===== 数据同步标志 =====
     let isDataSynced = false;
     let isSyncing = false;
+    let syncPromise = null;  // 保存正在进行的同步Promise
 
     // ===== 新增：同步 S/4 数据的函数 =====
     async function syncS4Data() {
@@ -169,24 +170,73 @@ module.exports = cds.service.impl(async function (srv) {
                 return d.toISOString();
             };
 
-            insertedRequests.forEach(pr => {
+            // AVPHT Mock数据：四种物料组+工厂的组合对应不同的基准天数
+            const baselineMockData = {
+                '0301001_1010': { zavpht1: 7, zavpht2: 2, zavpht3: 10, zavpht4: 25 },  // 默认
+                '0101001_1500': { zavpht1: 7, zavpht2: 2, zavpht3: 10, zavpht4: 10 },
+                '0101001_1010': { zavpht1: 7, zavpht2: 2, zavpht3: 10, zavpht4: 10 },
+                '0101009_1010': { zavpht1: 7, zavpht2: 2, zavpht3: 10, zavpht4: 10 }
+            };
+            const mockKeys = Object.keys(baselineMockData);
+
+            insertedRequests.forEach((pr, index) => {
                 // 保证时间线主键唯一：同一采购申请可能有多个项目/行项目
                 const idBase = `${pr.identifier || pr.ID}_${pr.project || pr.purchaseOrder || ''}`;
-                const reqDate = pr.requestDate || pr.createdAt || new Date().toISOString();
-                const approvalDate = pr.approvalDate || addDays(reqDate, 2);
-                const orderCreateDate = pr.orderDate || addDays(approvalDate, 5);
-                const orderApproveDate = addDays(orderCreateDate, 5);
-                const deliveryDate = pr.deliveryDate || addDays(orderApproveDate, 30);
+                
+                // 使用真实的CPI日期，而不是虚拟计算的日期
+                const reqDate = pr.requestDate || new Date().toISOString();              // badat
+                const approvalDate = pr.approvalDate || addDays(reqDate, 2);             // frgdt
+                const orderCreateDate = pr.modifyDate || addDays(approvalDate, 5);       // aedat (订单创建日期)
+                const orderApproveDate = pr.orderDate || addDays(orderCreateDate, 5);    // zpordt (订单审批日期)
+                const deliveryDate = pr.deliveryDate || addDays(orderApproveDate, 30);   // eindt
 
-                // 默认基准天数（后续AI分析时会从AVPHT获取实际值）
-                const defaultBaseline = [7, 2, 10, 25];  // 对应4个阶段的默认基准天数
+                // 从 CPI 原始数据获取 matkl 和 werks，或使用轮换分配
+                let matkl = '0301001';
+                let werks = '1010';
+                
+                if (pr.cpiRawData) {
+                    try {
+                        const cpiData = JSON.parse(pr.cpiRawData);
+                        matkl = cpiData.matkl || '0301001';
+                        werks = cpiData.werks || '1010';
+                    } catch (e) {
+                        // 解析失败，使用轮换分配
+                        const mockKey = mockKeys[index % mockKeys.length];
+                        const parts = mockKey.split('_');
+                        matkl = parts[0];
+                        werks = parts[1];
+                    }
+                } else {
+                    // 无CPI数据时，轮换分配四种组合
+                    const mockKey = mockKeys[index % mockKeys.length];
+                    const parts = mockKey.split('_');
+                    matkl = parts[0];
+                    werks = parts[1];
+                }
+                
+                // 根据组合获取基准天数
+                const mockKey = `${matkl}_${werks}`;
+                const baseline = baselineMockData[mockKey] || baselineMockData['0301001_1010'];
+                
+                console.log(`  → PR ${pr.identifier}: matkl=${matkl}, werks=${werks}, baseline=[${baseline.zavpht1}, ${baseline.zavpht2}, ${baseline.zavpht3}, ${baseline.zavpht4}]`);
 
+                // 计算总baseline（前4个阶段之和）
+                const totalBaseline = baseline.zavpht1 + baseline.zavpht2 + baseline.zavpht3 + baseline.zavpht4;
+                
+                // AI分析的4个阶段一一对应到前4个显示步骤：
+                // 步骤1: PR Submission → AI阶段1 (stage1)
+                // 步骤2: PR Approval → AI阶段2 (stage2)
+                // 步骤3: PO Creation → AI阶段3 (stage3)
+                // 步骤4: PO Approval → AI阶段4 (stage4)
+                // 步骤5: Goods Receipt → 显示整个流程的总时长（从开始到结束）
+                
                 const steps = [
-                    { idx: 1, text: 'PR Submission', start: reqDate, end: reqDate, baseline: defaultBaseline[0] },
-                    { idx: 2, text: 'PR Approval', start: reqDate, end: approvalDate, baseline: defaultBaseline[1] },
-                    { idx: 3, text: 'PO Creation', start: approvalDate, end: orderCreateDate, baseline: defaultBaseline[2] },
-                    { idx: 4, text: 'PO Approval', start: orderCreateDate, end: orderApproveDate, baseline: defaultBaseline[3] },
-                    { idx: 5, text: 'Goods Receipt', start: orderApproveDate, end: deliveryDate, baseline: 0 }
+                    { idx: 1, text: 'PR Submission', start: reqDate, end: approvalDate, baseline: baseline.zavpht1 },
+                    { idx: 2, text: 'PR Approval', start: approvalDate, end: orderCreateDate, baseline: baseline.zavpht2 },
+                    { idx: 3, text: 'PO Creation', start: orderCreateDate, end: orderApproveDate, baseline: baseline.zavpht3 },
+                    { idx: 4, text: 'PO Approval', start: orderApproveDate, end: deliveryDate, baseline: baseline.zavpht4 },
+                    // Goods Receipt显示整个流程的总时长（从reqDate到deliveryDate），baseline为所有阶段之和
+                    { idx: 5, text: 'Goods Receipt', start: reqDate, end: deliveryDate, baseline: totalBaseline }
                 ];
 
                 steps.forEach(step => {
@@ -202,32 +252,22 @@ module.exports = cds.service.impl(async function (srv) {
                     // 计算实际天数
                     const actualDays = Math.ceil((new Date(endTime) - new Date(step.start)) / (1000 * 60 * 60 * 24));
                     
-                    // 添加实际任务条
+                    // 计算baselineEndTime（从startTime加上baselineDays天）
+                    const baselineDays = step.baseline || 0;
+                    const baselineEndTime = new Date(startTime.getTime() + baselineDays * 24 * 60 * 60 * 1000);
+                    
+                    // 只添加一条记录，包含基准天数和实际天数，在前端同一行显示两个条
                     timelines.push({
                         id: `${idBase}_${step.idx}`,
                         text: step.text,
                         type: 'task',
                         startTime: new Date(step.start).toISOString(),
                         endTime: new Date(endTime).toISOString(),
-                        baselineDays: step.baseline || 0,
+                        baselineDays: baselineDays,
+                        baselineEndTime: baselineEndTime.toISOString(),
                         actualDays: actualDays,
                         purchaseRequest_ID: pr.ID
                     });
-                    
-                    // 如果有基准时间，添加灰色基准条
-                    if (step.baseline && step.baseline > 0) {
-                        const baselineEndTime = addDays(step.start, step.baseline);
-                        timelines.push({
-                            id: `${idBase}_${step.idx}_baseline`,
-                            text: `${step.text} (Baseline: ${step.baseline} days)`,
-                            type: 'baseline',
-                            startTime: new Date(step.start).toISOString(),
-                            endTime: new Date(baselineEndTime).toISOString(),
-                            baselineDays: step.baseline,
-                            actualDays: actualDays,
-                            purchaseRequest_ID: pr.ID
-                        });
-                    }
                 });
             });
 
@@ -251,22 +291,34 @@ module.exports = cds.service.impl(async function (srv) {
 
     // ===== 在首次 READ 之前触发同步 =====
     srv.before('READ', 'PurchaseRequests', async (req) => {
-        if (!isDataSynced && !isSyncing) {
-            isSyncing = true;
-            console.log('========================================');
-            console.log('首次读取数据，正在从 S/4 系统同步数据...');
-            console.log('========================================');
-            try {
-                await syncS4Data();
-                isDataSynced = true;
-                console.log('✓ S/4 数据同步完成');
+        if (!isDataSynced) {
+            if (!isSyncing) {
+                // 第一个请求触发同步
+                isSyncing = true;
                 console.log('========================================');
-            } catch (error) {
-                console.error('✗ S/4 数据同步失败:', error.message);
-                console.error('========================================');
-                // 即使同步失败也允许继续读取（可能有旧数据）
-            } finally {
-                isSyncing = false;
+                console.log('首次读取数据，正在从 S/4 系统同步数据...');
+                console.log('========================================');
+                
+                syncPromise = (async () => {
+                    try {
+                        await syncS4Data();
+                        isDataSynced = true;
+                        console.log('✓ S/4 数据同步完成');
+                        console.log('========================================');
+                    } catch (error) {
+                        console.error('✗ S/4 数据同步失败:', error.message);
+                        console.error('========================================');
+                        throw error;
+                    } finally {
+                        isSyncing = false;
+                        syncPromise = null;
+                    }
+                })();
+            }
+            
+            // 所有请求都等待同步完成
+            if (syncPromise) {
+                await syncPromise;
             }
         }
     });
@@ -312,7 +364,7 @@ module.exports = cds.service.impl(async function (srv) {
 
 二、执行规则与边界
 1. 所有日期计算为自然日差值；
-2. 按"阶段超期→总体超期"的顺序执行；
+2. 判断逻辑：只看各阶段是否超期，不比较总天数；
 3. 阶段划分如下：阶段1=采购申请创建到采购申请审批(BADAT到FRGDT)；阶段2=采购申请审批到采购订单创建(FRGDT到AEDAT)；阶段3=采购订单创建到采购订单审批(AEDAT到ZPORDT)；阶段4=采购订单审批到计划交付日期(ZPORDT到EINDT)。
 
 三、任务执行步骤
@@ -322,15 +374,14 @@ module.exports = cds.service.impl(async function (srv) {
 - 阶段2：AEDAT - FRGDT
 - 阶段3：ZPORDT - AEDAT
 - 阶段4：EINDT - ZPORDT（从订单审批到计划交付）
-3. 计算计划执行天数：EINDT - BADAT；
-4. 计算总已执行天数：阶段1+阶段2+阶段3+阶段4；
-5. 判断阶段超期：
-- 实际天数 > 对应ZAVPH → 红色，否则绿色；
-6. 判断总体超期（关键逻辑）：
-- 如果计划执行天数已超过ZTAVPH（总基准天数） → 绿色预警，否则就是红色预警
-- 如果2个及以上阶段超期 → 红色预警；
-- 如果1个阶段超期 → 黄色预警；
-- 如果无阶段超期且进度正常 → 绿色。
+3. 判断阶段超期：
+- 实际天数 > 对应ZAVPHT → 红色，否则绿色；
+4. 判断Overall颜色（唯一判断标准：超期阶段数量）：
+  - 无阶段超期 → 绿色。原因说明示例："顺利进行：各阶段均未超期"；
+  - 1个阶段超期 → 黄色预警。原因说明示例："一般紧急：某阶段已超期，建议关注"；
+  - 2个及以上阶段超期 → 红色预警。原因说明示例："非常紧急：多个阶段超期，需立即处理"。
+
+重要：在Explanation中只说明哪些阶段超期，不要提及总天数、实际执行天数、ztavph等统计数据。
 
 四、输出格式要求
 必须以JSON格式输出：{

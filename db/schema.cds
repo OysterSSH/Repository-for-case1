@@ -91,6 +91,7 @@ entity PurchaseProcessTimeline : managed {
       startTime         : DateTime;
       endTime           : DateTime;
       baselineDays      : Integer;  // AVPHT基准天数
+      baselineEndTime   : DateTime; // baseline结束时间（startTime + baselineDays）
       actualDays        : Integer;  // 实际执行天数
       @assert.integrity : false
       purchaseRequest   : Association to PurchaseRequests;

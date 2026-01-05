@@ -214,21 +214,21 @@
                                             dataPointStyle: {
                                                 rules: [
                                                     {
-                                                        dataContext: { Priority: '高' },
+                                                        dataContext: { Priority: 'High' },
                                                         properties: {
                                                             color: '#dc3545'
                                                         },
                                                         displayName: 'High Priority'
                                                     },
                                                     {
-                                                        dataContext: { Priority: '中' },
+                                                        dataContext: { Priority: 'Medium' },
                                                         properties: {
                                                             color: '#fd7e14'
                                                         },
                                                         displayName: 'Medium Priority'
                                                     },
                                                     {
-                                                        dataContext: { Priority: '低' },
+                                                        dataContext: { Priority: 'Low' },
                                                         properties: {
                                                             color: '#28a745'
                                                         },

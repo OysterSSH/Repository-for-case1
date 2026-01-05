@@ -351,9 +351,9 @@ sap.ui.define([
             
             // Prepare chart data - now using totalValue instead of count
             var aChartData = [
-                { priority: "高", value: oStats.highValue },
-                { priority: "中", value: oStats.mediumValue },
-                { priority: "低", value: oStats.lowValue }
+                { priority: "High", value: oStats.highValue },
+                { priority: "Medium", value: oStats.mediumValue },
+                { priority: "Low", value: oStats.lowValue }
             ];
             this.getView().getModel("ui").setProperty("/chartData", aChartData);
         },
@@ -570,14 +570,30 @@ sap.ui.define([
          * @param {sap.ui.base.Event} oEvent - Press event
          */
         onItemPress: function (oEvent) {
-            var oItem = oEvent.getSource();
-            var oContext = oItem.getBindingContext();
-            var sPath = oContext.getPath();
-            var sObjectId = oContext.getProperty("ID");
+            try {
+                var oItem = oEvent.getSource();
+                var oContext = oItem.getBindingContext();
+                
+                if (!oContext) {
+                    console.error("No binding context found for item");
+                    return;
+                }
+                
+                var sPath = oContext.getPath();
+                var sObjectId = oContext.getProperty("ID");
+                
+                if (!sObjectId) {
+                    console.error("No ID found in context", sPath);
+                    return;
+                }
 
-            this.getOwnerComponent().getRouter().navTo("RouteDetail", {
-                objectId: sObjectId
-            });
+                this.getOwnerComponent().getRouter().navTo("RouteDetail", {
+                    objectId: sObjectId
+                });
+            } catch (error) {
+                console.error("Error in onItemPress:", error);
+                sap.m.MessageToast.show("Failed to navigate to detail page");
+            }
         },
 
         /**
